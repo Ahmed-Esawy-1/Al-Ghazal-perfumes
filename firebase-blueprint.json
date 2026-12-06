@@ -1,0 +1,260 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "A perfume category managed dynamically in the dashboard.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Perfume": {
+      "title": "Perfume",
+      "description": "A luxury perfume product listed in the El Ghazal storefront, supporting optional multi-size variants and samples.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "size": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "concentration": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "hasDiscount": { "type": "boolean" },
+        "variants": {
+          "type": "array",
+          "description": "Optional list of up to 8 size/sample options with individual prices."
+        },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "notes": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 350000 },
+        "isFeatured": { "type": "boolean" },
+        "isOffer": { "type": "boolean" },
+        "inStock": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "category",
+        "size",
+        "concentration",
+        "price",
+        "description",
+        "notes",
+        "imageUrl",
+        "isFeatured",
+        "isOffer",
+        "inStock",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "A promotional bundle or special discount offer for El Ghazal.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subtitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "discountLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "whatsappMessage": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 350000 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "discountLabel",
+        "description",
+        "whatsappMessage",
+        "imageUrl",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Global storefront branding, WhatsApp contact, Hero selection, and Owner-only SEO configuration for El Ghazal.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 350000 },
+        "heroTitle": { "type": "string", "minLength": 5, "maxLength": 180 },
+        "heroSubtitle": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "heroImageUrl": { "type": "string", "minLength": 1, "maxLength": 350000 },
+        "heroPerfumeIds": {
+          "type": "array",
+          "description": "Optional list of up to 12 perfume IDs chosen by Owner or Admin to feature in the Hero carousel."
+        },
+        "whatsappNumber": { "type": "string", "minLength": 8, "maxLength": 24, "pattern": "^[0-9+]+$" },
+        "phoneDisplay": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "workingHours": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "instagramUrl": { "type": "string", "maxLength": 240 },
+        "facebookUrl": { "type": "string", "maxLength": 240 },
+        "seoTitle": { "type": "string", "minLength": 10, "maxLength": 120 },
+        "seoDescription": { "type": "string", "minLength": 20, "maxLength": 320 },
+        "seoKeywords": { "type": "string", "maxLength": 320 },
+        "googleVerificationCode": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandName",
+        "heroTitle",
+        "heroSubtitle",
+        "heroImageUrl",
+        "whatsappNumber",
+        "phoneDisplay",
+        "email",
+        "address",
+        "workingHours",
+        "seoTitle",
+        "seoDescription",
+        "updatedAt"
+      ]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Registered customer account record; signup is strictly user role and only Owner can promote to admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Store administrator record managed exclusively by the store Owner.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "ShippingRate": {
+      "title": "ShippingRate",
+      "description": "Governorate shipping price and delivery timeframe managed in the dashboard.",
+      "type": "object",
+      "properties": {
+        "governorate": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "price": { "type": "number" },
+        "estimatedDays": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "governorate",
+        "price",
+        "estimatedDays",
+        "isActive",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomerReview": {
+      "title": "CustomerReview",
+      "description": "Verified customer rating and testimonial displayed on the storefront after approval.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "perfumeName": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "isApproved": { "type": "boolean" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorName",
+        "city",
+        "rating",
+        "comment",
+        "isApproved",
+        "userId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Frequently asked question and answer about concentration, shipping, and exchange.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "minLength": 4, "maxLength": 220 },
+        "answer": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "question",
+        "answer",
+        "sortOrder",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Dynamic perfume categories displayed as filters and product options."
+    },
+    "/perfumes/{perfumeId}": {
+      "schema": { "$ref": "#/entities/Perfume" },
+      "description": "Catalog of luxury perfumes displayed on the storefront and managed by admins."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/Offer" },
+      "description": "Promotional offers and bundles displayed on the landing page."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Singleton store branding, contact, and Owner-only SEO configuration."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Registered customer accounts; new sign-ups always start as user."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Store administrators promoted exclusively by the Owner."
+    },
+    "/shippingRates/{rateId}": {
+      "schema": { "$ref": "#/entities/ShippingRate" },
+      "description": "Shipping prices and estimated delivery timeframes by governorate."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CustomerReview" },
+      "description": "Customer reviews and ratings shown after approval."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqItem" },
+      "description": "Frequently asked questions managed by store admins."
+    }
+  }
+}

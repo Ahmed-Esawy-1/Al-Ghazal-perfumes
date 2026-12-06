@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+/*
+ * ============================================================================
+ * El Ghazal — لوحة ألوان Tailwind المركزية (قابلة للتعديل من مكان واحد)
+ * ============================================================================
+ * لتغيير ألوان المتجر ولوحة التحكم مستقبلاً، قم فقط بتعديل القيم التالية:
+ * - --color-canvas: لون الخلفية الرئيسية (60%)
+ * - --color-surface / --color-surface-alt: لون البطاقات والأسطح الثانوية (30%)
+ * - --color-ink / --color-ink-muted: لون النصوص الأساسية والفرعية
+ * - --color-border: لون الحدود الرفيعة
+ * - --color-accent / --color-accent-hover: اللون المميز للبراند والأزرار (10%)
+ * - --color-whatsapp / --color-whatsapp-hover: لون أزرار الطلب عبر واتساب
+ * ============================================================================
+ */
+@theme {
+  --color-canvas: #FAF8F5;
+  --color-surface: #FFFFFF;
+  --color-surface-alt: #F3EFE8;
+  --color-ink: #1C1917;
+  --color-ink-muted: #665E57;
+  --color-border: #E5DED3;
+  --color-accent: #9A6B2F;
+  --color-accent-hover: #7D5522;
+  --color-accent-contrast: #FFFFFF;
+  --color-whatsapp: #166534;
+  --color-whatsapp-hover: #14532D;
+  --color-danger: #B91C1C;
+
+  --font-sans: "Tajawal", system-ui, -apple-system, sans-serif;
+  --font-display: "Amiri", Georgia, serif;
+  --font-brand: "Playfair Display", Georgia, serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

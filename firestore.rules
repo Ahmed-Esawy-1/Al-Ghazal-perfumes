@@ -1,0 +1,421 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Store Owner: verified bootstrapped owner email
+    function isStoreOwner() {
+      return isEmailVerified() && request.auth.token.email == 'aesawy995@gmail.com';
+    }
+
+    // Store Admin: either the Owner or an account explicitly promoted into /admins by the Owner
+    function isAdmin() {
+      return isStoreOwner() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPerfume(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'size', 'concentration', 'price',
+          'description', 'notes', 'imageUrl', 'isFeatured',
+          'isOffer', 'inStock', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'category', 'size', 'concentration', 'price', 'originalPrice', 'hasDiscount', 'variants',
+          'description', 'notes', 'imageUrl', 'isFeatured',
+          'isOffer', 'inStock', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.size is string && data.size.size() >= 1 && data.size.size() <= 40
+        && data.concentration is string && data.concentration.size() >= 2 && data.concentration.size() <= 60
+        && data.price is number && data.price > 0 && data.price <= 1000000
+        && (!('originalPrice' in data) || data.originalPrice == null || (data.originalPrice is number && data.originalPrice > 0 && data.originalPrice <= 1000000))
+        && (!('hasDiscount' in data) || data.hasDiscount is bool)
+        && (!('variants' in data) || (
+          data.variants is list
+          && data.variants.size() <= 8
+          && (data.variants.size() == 0 || (
+            data.variants[0] is map
+            && data.variants[0].keys().hasAll(['label', 'price'])
+            && data.variants[0].keys().hasOnly(['label', 'price', 'originalPrice', 'inStock'])
+            && data.variants[0].label is string && data.variants[0].label.size() >= 1 && data.variants[0].label.size() <= 40
+            && data.variants[0].price is number && data.variants[0].price > 0 && data.variants[0].price <= 1000000
+            && (!('originalPrice' in data.variants[0]) || data.variants[0].originalPrice == null || (data.variants[0].originalPrice is number && data.variants[0].originalPrice > 0 && data.variants[0].originalPrice <= 1000000))
+            && (!('inStock' in data.variants[0]) || data.variants[0].inStock is bool)
+          ))
+        ))
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 600
+        && data.notes is string && data.notes.size() >= 2 && data.notes.size() <= 240
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 350000
+        && data.isFeatured is bool
+        && data.isOffer is bool
+        && data.inStock is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOffer(data) {
+      return data.keys().hasAll([
+          'title', 'subtitle', 'discountLabel', 'description',
+          'whatsappMessage', 'imageUrl', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'subtitle', 'discountLabel', 'description',
+          'whatsappMessage', 'imageUrl', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.subtitle is string && data.subtitle.size() >= 2 && data.subtitle.size() <= 160
+        && data.discountLabel is string && data.discountLabel.size() >= 1 && data.discountLabel.size() <= 60
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 500
+        && data.whatsappMessage is string && data.whatsappMessage.size() >= 3 && data.whatsappMessage.size() <= 300
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 350000
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'brandName', 'heroTitle', 'heroSubtitle', 'heroImageUrl',
+          'whatsappNumber', 'phoneDisplay', 'email', 'address',
+          'workingHours', 'seoTitle', 'seoDescription', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'brandName', 'logoUrl', 'heroTitle', 'heroSubtitle', 'heroImageUrl', 'heroPerfumeIds',
+          'whatsappNumber', 'phoneDisplay', 'email', 'address',
+          'workingHours', 'instagramUrl', 'facebookUrl',
+          'seoTitle', 'seoDescription', 'seoKeywords', 'googleVerificationCode', 'updatedAt'
+        ])
+        && data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 350000))
+        && data.heroTitle is string && data.heroTitle.size() >= 5 && data.heroTitle.size() <= 180
+        && data.heroSubtitle is string && data.heroSubtitle.size() >= 5 && data.heroSubtitle.size() <= 400
+        && data.heroImageUrl is string && data.heroImageUrl.size() >= 1 && data.heroImageUrl.size() <= 350000
+        && (!('heroPerfumeIds' in data) || (
+          data.heroPerfumeIds is list
+          && data.heroPerfumeIds.size() <= 12
+          && (data.heroPerfumeIds.size() == 0 || isValidId(data.heroPerfumeIds[0]))
+        ))
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 8 && data.whatsappNumber.size() <= 24 && data.whatsappNumber.matches('^[0-9+]+$')
+        && data.phoneDisplay is string && data.phoneDisplay.size() >= 6 && data.phoneDisplay.size() <= 30
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 240
+        && data.workingHours is string && data.workingHours.size() >= 3 && data.workingHours.size() <= 120
+        && (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 240))
+        && (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 240))
+        && data.seoTitle is string && data.seoTitle.size() >= 10 && data.seoTitle.size() <= 120
+        && data.seoDescription is string && data.seoDescription.size() >= 20 && data.seoDescription.size() <= 320
+        && (!('seoKeywords' in data) || (data.seoKeywords is string && data.seoKeywords.size() <= 320))
+        && (!('googleVerificationCode' in data) || (data.googleVerificationCode is string && data.googleVerificationCode.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['user', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidShippingRate(data) {
+      return data.keys().hasAll([
+          'governorate', 'price', 'estimatedDays', 'isActive',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'governorate', 'price', 'estimatedDays', 'isActive',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.governorate is string && data.governorate.size() >= 2 && data.governorate.size() <= 80
+        && data.price is number && data.price >= 0 && data.price <= 50000
+        && data.estimatedDays is string && data.estimatedDays.size() >= 2 && data.estimatedDays.size() <= 60
+        && data.isActive is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'authorName', 'city', 'rating', 'comment',
+          'isApproved', 'userId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorName', 'city', 'perfumeName', 'rating', 'comment',
+          'isApproved', 'userId', 'createdAt', 'updatedAt'
+        ])
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && (!('perfumeName' in data) || (data.perfumeName is string && data.perfumeName.size() <= 120))
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 600
+        && data.isApproved is bool
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll([
+          'question', 'answer', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'question', 'answer', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.question is string && data.question.size() >= 4 && data.question.size() <= 220
+        && data.answer is string && data.answer.size() >= 5 && data.answer.size() <= 1000
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Dynamic categories: publicly readable; only Owner or Admin can mutate
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sortOrder', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // Public catalog of perfumes; only Owner or Admin can mutate
+    match /perfumes/{perfumeId} {
+      allow get: if isValidId(perfumeId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(perfumeId)
+        && isValidPerfume(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(perfumeId)
+        && isValidPerfume(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'size', 'concentration', 'price', 'originalPrice', 'hasDiscount', 'variants',
+          'description', 'notes', 'imageUrl', 'isFeatured',
+          'isOffer', 'inStock', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(perfumeId);
+    }
+
+    // Public promotional offers; only Owner or Admin can mutate
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(offerId)
+        && isValidOffer(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(offerId)
+        && isValidOffer(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'discountLabel', 'description',
+          'whatsappMessage', 'imageUrl', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(offerId);
+    }
+
+    // Public shipping prices by governorate; only Owner or Admin can mutate
+    match /shippingRates/{rateId} {
+      allow get: if isValidId(rateId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(rateId)
+        && isValidShippingRate(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(rateId)
+        && isValidShippingRate(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'governorate', 'price', 'estimatedDays', 'isActive', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(rateId);
+    }
+
+    // Customer reviews: public can read approved reviews; signed-in verified users submit pending reviews; Admins/Owner moderate
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        existing().isApproved == true ||
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if resource.data.isApproved == true
+        || isStoreOwner()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().userId == request.auth.uid) ||
+          (isEmailVerified() && incoming().userId == request.auth.uid && incoming().isApproved == false)
+        );
+      allow update: if isAdmin()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'authorName', 'city', 'perfumeName', 'rating', 'comment', 'isApproved', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // Frequently Asked Questions: publicly readable; only Owner or Admin can mutate
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(faqId)
+        && isValidFaq(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(faqId)
+        && isValidFaq(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'question', 'answer', 'sortOrder', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(faqId);
+    }
+
+    // Storefront branding, WhatsApp contact, and Owner-only SEO settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (isStoreOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'brandName', 'logoUrl', 'heroTitle', 'heroSubtitle', 'heroImageUrl', 'heroPerfumeIds',
+            'whatsappNumber', 'phoneDisplay', 'email', 'address',
+            'workingHours', 'instagramUrl', 'facebookUrl',
+            'seoTitle', 'seoDescription', 'seoKeywords', 'googleVerificationCode', 'updatedAt'
+          ])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'brandName', 'logoUrl', 'heroTitle', 'heroSubtitle', 'heroImageUrl', 'heroPerfumeIds',
+            'whatsappNumber', 'phoneDisplay', 'email', 'address',
+            'workingHours', 'instagramUrl', 'facebookUrl', 'updatedAt'
+          ]))
+        );
+      allow delete: if false;
+    }
+
+    // Registered users: signup forces role == 'user'; only Owner can list users or change roles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isSelf(userId) || isStoreOwner());
+      allow list: if isStoreOwner();
+      allow create: if isSelf(userId)
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().role == 'user'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSelf(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          (isStoreOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Admin allowlist: ONLY Store Owner can create/list/delete admins
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isSelf(adminId) || isStoreOwner());
+      allow list: if isStoreOwner();
+      allow create: if isStoreOwner()
+        && isValidId(adminId)
+        && isValidAdmin(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isStoreOwner() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    // Startup connection validation probe
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}
