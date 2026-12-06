@@ -1,12 +1,12 @@
 {
-  "projectId": "gen-lang-client-0710091961",
-  "appId": "1:1479339249:web:c9f6ded9347bc4cb8d8d50",
-  "apiKey": "AIzaSyDB54UndPAcENPXIm4Iq2xVXTprnJ3z2Es",
-  "authDomain": "gen-lang-client-0710091961.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-b26cf013-297d-44b9-999b-dd3972fa0f1a",
-  "storageBucket": "gen-lang-client-0710091961.firebasestorage.app",
-  "messagingSenderId": "1479339249",
+  "projectId": "al-ghazal-perfumes",
+  "appId": "1:88488802966:web:fbee0e2e6f5b3de24aa0b7",
+  "apiKey": "AIzaSyDtDT2mPH11DDKdXhHd91O1zoyLZHuj00U",
+  "authDomain": "al-ghazal-perfumes.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "al-ghazal-perfumes.firebasestorage.app",
+  "messagingSenderId": "88488802966",
   "measurementId": "",
-  "oAuthClientId": "1479339249-fo6j7e7r4uv7vgsd5joaukg6keu6v7lj.apps.googleusercontent.com",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }
