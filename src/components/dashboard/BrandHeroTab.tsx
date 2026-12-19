@@ -2,11 +2,11 @@ import { User } from 'firebase/auth';
 import { Search, Trash2, Upload } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { saveStoreSettings } from '../../lib/firebase/firestoreStore';
-import { uploadCompressedWithFallback } from '../../lib/media/cloudflareMedia';
+import { saveCompressedImage } from '../../lib/media/imageStorage';
 import { compressImageToWebp } from '../../lib/media/imageCompressor';
 import { hasBeforeAfterDiscount } from '../../lib/store/perfumeHelpers';
 import { smartSearchScore } from '../../lib/store/smartSearch';
-import { buildWhatsAppUrl, formatEgpPrice } from '../../lib/store/whatsapp';
+import { formatEgpPrice } from '../../lib/store/whatsapp';
 import { Perfume, StoreSettings, UserRole } from '../../types/store';
 import { BrandMark } from '../shared/BrandMark';
 import { RequiredMark } from '../shared/RequiredMark';
@@ -15,6 +15,9 @@ import { ShowNoticeFn } from './types';
 
 interface BrandHeroTabProps {
   perfumes: Perfume[];
+  hasMorePerfumes?: boolean;
+  loadingMorePerfumes?: boolean;
+  onLoadMorePerfumes?: () => void;
   settingsForm: StoreSettings;
   setSettingsForm: React.Dispatch<React.SetStateAction<StoreSettings>>;
   user: User | null;
@@ -27,9 +30,11 @@ interface BrandHeroTabProps {
 
 export function BrandHeroTab({
   perfumes,
+  hasMorePerfumes = false,
+  loadingMorePerfumes = false,
+  onLoadMorePerfumes,
   settingsForm,
   setSettingsForm,
-  user,
   userRole,
   saving,
   setSaving,
@@ -91,25 +96,14 @@ export function BrandHeroTab({
     setSaving(true);
     try {
       const { dataUrl, fileName } = await compressImageToWebp(file, 400);
-      const idToken = user ? await user.getIdToken() : null;
-      const { imageUrl, storageProvider } = await uploadCompressedWithFallback(
-        dataUrl,
-        'logos',
-        idToken,
-        fileName
-      );
+      const { imageUrl } = await saveCompressedImage(dataUrl, 'logos', fileName);
       const nextSettings: StoreSettings = {
         ...settingsForm,
         logoUrl: imageUrl,
       };
       setSettingsForm(nextSettings);
       await saveStoreSettings(nextSettings, isOwner);
-      showNotice(
-        'success',
-        storageProvider === 'cloudinary'
-          ? 'تم ضغط شعار المتجر وتحويله إلى WebP ورفعه إلى Cloudinary وحفظه بنجاح.'
-          : 'تم ضغط وحفظ شعار المتجر بصيغة WebP بنجاح.'
-      );
+      showNotice('success', 'تم ضغط وحفظ شعار المتجر بصيغة WebP بنجاح.');
     } catch (err) {
       showNotice('error', err instanceof Error ? err.message : 'تعذر رفع صورة الشعار.');
     } finally {
@@ -249,6 +243,21 @@ export function BrandHeroTab({
               </tbody>
             </table>
           </div>
+          {hasMorePerfumes && onLoadMorePerfumes && (
+            <div className="px-4 py-3 border-t border-border bg-surface-alt/40 flex items-center justify-between gap-3">
+              <span className="text-xs text-ink-muted tabular-nums">
+                تم عرض {perfumes.length} عطر
+              </span>
+              <button
+                type="button"
+                disabled={loadingMorePerfumes}
+                onClick={onLoadMorePerfumes}
+                className="px-4 py-1.5 rounded-lg border border-border bg-surface text-xs font-medium text-ink hover:bg-surface-alt transition-colors disabled:opacity-50"
+              >
+                {loadingMorePerfumes ? 'جاري التحميل...' : 'تحميل 10 عطور أخرى'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -349,7 +358,7 @@ export function BrandHeroTab({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-ink">
-              رقم واتساب الدولي (بدون مسافات، مثال: 201000000000) <RequiredMark />
+              رقم واتساب تجريبي (12 رقم، مثال: 000000000000) <RequiredMark />
             </label>
             <input
               type="text"
@@ -457,17 +466,15 @@ export function BrandHeroTab({
             {saving ? 'جاري الحفظ...' : 'حفظ إعدادات البراند والهيرو'}
           </button>
 
-          <a
-            href={buildWhatsAppUrl(
-              settingsForm.whatsappNumber,
-              `تجربة رابط واتساب متجر ${settingsForm.brandName}`
-            )}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() =>
+              showNotice('success', 'تم إيقاف التحويل الخارجي إلى واتساب حالياً.')
+            }
             className="text-xs font-medium text-whatsapp underline underline-offset-4"
           >
-            اختبار رابط واتساب الحالي
-          </a>
+            التحويل إلى واتساب متوقف حالياً
+          </button>
         </div>
       </form>
     </div>

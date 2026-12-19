@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { hasBeforeAfterDiscount } from '../../lib/store/perfumeHelpers';
 import { smartSearchScore } from '../../lib/store/smartSearch';
+import { useHorizontalScrollState } from '../../lib/utils/useHorizontalScrollState';
 import {
   Category,
   Perfume,
@@ -16,7 +17,8 @@ import {
   ShippingRate,
   StoreSettings,
 } from '../../types/store';
-import { PerfumeCard, PerfumeCardSkeleton } from './PerfumeCard';
+import { LoadingSpinner } from '../shared/LoadingSpinner';
+import { PerfumeCard } from './PerfumeCard';
 import { PerfumeDetailsModal } from './PerfumeDetailsModal';
 
 interface PerfumesCatalogProps {
@@ -123,6 +125,12 @@ export const PerfumesCatalog = memo(function PerfumesCatalog({
       .sort((a, b) => b.score - a.score)
       .map((item) => item.perfume);
   }, [regularPerfumes, effectiveCategory, searchTerm]);
+
+  const { canPrev, canNext } = useHorizontalScrollState(
+    trackRef,
+    filteredPerfumes.length,
+    hasMore
+  );
 
   const triggerIndex = Math.max(0, filteredPerfumes.length - 2);
 
@@ -316,16 +324,18 @@ export const PerfumesCatalog = memo(function PerfumesCatalog({
               <button
                 type="button"
                 onClick={() => scrollSwiper('prev')}
+                disabled={!canPrev}
                 aria-label="العطور السابقة"
-                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors"
+                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-surface"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => scrollSwiper('next')}
+                disabled={!canNext}
                 aria-label="العطور التالية"
-                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors"
+                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-surface"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -362,17 +372,9 @@ export const PerfumesCatalog = memo(function PerfumesCatalog({
 
         {/* Horizontal Swiper Products Carousel */}
         {loading ? (
-          <div className="flex gap-3 sm:gap-4 lg:gap-5 overflow-hidden">
-            {[1, 2, 3, 4].map((item) => (
-              <PerfumeCardSkeleton key={item} className={CARD_WIDTH_CLASSES} />
-            ))}
-          </div>
+          <LoadingSpinner label="جاري تحميل العطور..." minHeightClass="min-h-[260px]" />
         ) : filteredPerfumes.length === 0 && loadingMore ? (
-          <div className="flex gap-3 sm:gap-4 lg:gap-5 overflow-hidden">
-            {[1, 2, 3, 4].map((item) => (
-              <PerfumeCardSkeleton key={item} className={CARD_WIDTH_CLASSES} />
-            ))}
-          </div>
+          <LoadingSpinner label="جاري تحميل المزيد من العطور..." minHeightClass="min-h-[260px]" />
         ) : filteredPerfumes.length === 0 ? (
           <div className="rounded-xl border border-border bg-surface p-12 text-center space-y-3">
             <h3 className="font-display text-2xl font-bold text-ink">

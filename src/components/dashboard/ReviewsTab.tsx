@@ -2,6 +2,7 @@ import { User } from 'firebase/auth';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import React, { useState } from 'react';
 import { removeReview, saveReview } from '../../lib/firebase/firestoreStore';
+import { getAuthorInitials } from '../../lib/utils/getAuthorInitials';
 import { CustomerReview } from '../../types/store';
 import { RequiredMark } from '../shared/RequiredMark';
 import { ShowNoticeFn } from './types';
@@ -231,24 +232,36 @@ export function ReviewsTab({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {reviews.map((review) => (
-          <div
-            key={review.id}
-            className="bg-surface border border-border rounded-xl p-5 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="font-bold text-ink">
-                  {review.authorName} ·{' '}
-                  <span className="text-ink-muted font-normal">{review.city}</span>
+        {reviews.map((review) => {
+          const initials = getAuthorInitials(review.authorName);
+          return (
+            <div
+              key={review.id}
+              className="bg-surface border border-border rounded-xl p-5 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className="w-9 h-9 rounded-full bg-accent/12 border border-accent/25 text-accent flex items-center justify-center gap-0.5 text-xs font-bold shrink-0 select-none"
+                    aria-hidden="true"
+                  >
+                    {initials.map((ch, i) => (
+                      <span key={i}>{ch}</span>
+                    ))}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-ink truncate">
+                      {review.authorName} ·{' '}
+                      <span className="text-ink-muted font-normal">{review.city}</span>
+                    </div>
+                    <div className="text-xs text-accent">
+                      {review.rating}/5 {review.perfumeName ? `· ${review.perfumeName}` : ''} ·{' '}
+                      <span className={review.isApproved ? 'text-whatsapp' : 'text-danger'}>
+                        {review.isApproved ? 'منشور' : 'بانتظار المراجعة'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-xs text-accent">
-                  {review.rating}/5 {review.perfumeName ? `· ${review.perfumeName}` : ''} ·{' '}
-                  <span className={review.isApproved ? 'text-whatsapp' : 'text-danger'}>
-                    {review.isApproved ? 'منشور' : 'بانتظار المراجعة'}
-                  </span>
-                </div>
-              </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -283,7 +296,8 @@ export function ReviewsTab({
             </div>
             <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">{review.comment}</p>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

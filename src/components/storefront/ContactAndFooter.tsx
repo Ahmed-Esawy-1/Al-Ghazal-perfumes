@@ -1,11 +1,6 @@
 import { Clock, Mail, MapPin, MessageCircle, Phone, Truck } from 'lucide-react';
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import {
-  buildConsultationMessage,
-  buildWhatsAppUrl,
-  formatEgpPrice,
-  isSafeHttpOrAssetUrl,
-} from '../../lib/store/whatsapp';
+import { formatEgpPrice } from '../../lib/store/whatsapp';
 import { Category, ShippingRate, StoreSettings } from '../../types/store';
 import { BrandMark } from '../shared/BrandMark';
 import { RequiredMark } from '../shared/RequiredMark';
@@ -37,6 +32,7 @@ export const ContactAndFooter = memo(function ContactAndFooter({
   const [city, setCity] = useState('');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState('');
+  const [formNotice, setFormNotice] = useState('');
 
   const sortedCategories = useMemo(
     () => [...categories].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -56,46 +52,15 @@ export const ContactAndFooter = memo(function ContactAndFooter({
     [activeShippingRates, selectedRateId]
   );
 
-  const consultationWhatsAppUrl = useMemo(() => {
-    const message = buildConsultationMessage({
-      brandName: settings.brandName,
-      customerName,
-      selectedCategory,
-      shippingRate: selectedRate,
-      cityDetails: city,
-      notes,
-    });
-    return buildWhatsAppUrl(settings.whatsappNumber, message);
-  }, [
-    city,
-    customerName,
-    notes,
-    selectedCategory,
-    selectedRate,
-    settings.brandName,
-    settings.whatsappNumber,
-  ]);
-
-  const handleQuickOrderClick = useCallback(
-    (e: React.MouseEvent<HTMLAnchorElement>) => {
-      if (!customerName.trim()) {
-        e.preventDefault();
-        setFormError('يرجى إدخال اسمك الكريم قبل إرسال الطلب.');
-        return;
-      }
-      setFormError('');
-    },
-    [customerName]
-  );
-
-  const directWhatsAppUrl = useMemo(
-    () =>
-      buildWhatsAppUrl(
-        settings.whatsappNumber,
-        `مرحباً ${settings.brandName}، أحتاج مساعدة في اختيار عطر مناسب.`
-      ),
-    [settings.brandName, settings.whatsappNumber]
-  );
+  const handleQuickOrderClick = useCallback(() => {
+    if (!customerName.trim()) {
+      setFormError('يرجى إدخال اسمك الكريم قبل إرسال الطلب.');
+      setFormNotice('');
+      return;
+    }
+    setFormError('');
+    setFormNotice('تم إيقاف التحويل الخارجي إلى واتساب حالياً (وضع عرض فقط).');
+  }, [customerName]);
 
   return (
     <>
@@ -119,15 +84,12 @@ export const ContactAndFooter = memo(function ContactAndFooter({
                   <Phone className="w-5 h-5 text-accent shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
                     <div className="text-xs text-ink-muted">الهاتف والواتساب</div>
-                    <a
-                      href={directWhatsAppUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <span
                       dir="ltr"
-                      className="text-base font-medium text-ink hover:text-accent transition-colors tabular-nums inline-block"
+                      className="text-base font-medium text-ink tabular-nums inline-block select-text"
                     >
                       {settings.phoneDisplay}
-                    </a>
+                    </span>
                   </div>
                 </div>
 
@@ -135,12 +97,9 @@ export const ContactAndFooter = memo(function ContactAndFooter({
                   <Mail className="w-5 h-5 text-accent shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
                     <div className="text-xs text-ink-muted">البريد الإلكتروني</div>
-                    <a
-                      href={`mailto:${settings.email}`}
-                      className="text-base font-medium text-ink hover:text-accent transition-colors"
-                    >
+                    <span className="text-base font-medium text-ink select-text">
                       {settings.email}
-                    </a>
+                    </span>
                   </div>
                 </div>
 
@@ -162,26 +121,22 @@ export const ContactAndFooter = memo(function ContactAndFooter({
               </div>
 
               {(settings.instagramUrl || settings.facebookUrl) && (
-                <div className="flex items-center gap-4 pt-2 text-sm font-medium">
-                  {settings.instagramUrl && isSafeHttpOrAssetUrl(settings.instagramUrl) && (
-                    <a
-                      href={settings.instagramUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-ink hover:text-accent underline underline-offset-4 transition-colors"
+                <div className="flex items-center gap-4 pt-2 text-sm font-medium text-ink-muted">
+                  {settings.instagramUrl && (
+                    <span
+                      aria-disabled="true"
+                      className="cursor-not-allowed select-none opacity-70"
                     >
                       إنستغرام
-                    </a>
+                    </span>
                   )}
-                  {settings.facebookUrl && isSafeHttpOrAssetUrl(settings.facebookUrl) && (
-                    <a
-                      href={settings.facebookUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-ink hover:text-accent underline underline-offset-4 transition-colors"
+                  {settings.facebookUrl && (
+                    <span
+                      aria-disabled="true"
+                      className="cursor-not-allowed select-none opacity-70"
                     >
                       فيسبوك
-                    </a>
+                    </span>
                   )}
                 </div>
               )}
@@ -298,16 +253,20 @@ export const ContactAndFooter = memo(function ContactAndFooter({
                   </p>
                 )}
 
-                <a
-                  href={consultationWhatsAppUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                {formNotice && (
+                  <p role="status" className="text-xs font-medium text-ink-muted">
+                    {formNotice}
+                  </p>
+                )}
+
+                <button
+                  type="button"
                   onClick={handleQuickOrderClick}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-lg bg-whatsapp text-white text-sm font-medium hover:bg-whatsapp-hover transition-colors min-h-[44px]"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>إرسال الرسالة عبر واتساب</span>
-                </a>
+                </button>
               </div>
             </div>
           </div>

@@ -1,15 +1,11 @@
 import { MessageCircle, ShoppingBag, Truck, X } from 'lucide-react';
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   getDiscountSummary,
   getPerfumeVariants,
   getPreferredDefaultVariant,
 } from '../../lib/store/perfumeHelpers';
-import {
-  buildPerfumeOrderMessage,
-  buildWhatsAppUrl,
-  formatEgpPrice,
-} from '../../lib/store/whatsapp';
+import { formatEgpPrice } from '../../lib/store/whatsapp';
 import { Perfume, PerfumeVariant, ShippingRate, StoreSettings } from '../../types/store';
 import { FormattedText } from '../shared/FormattedText';
 import { ResilientImage } from '../shared/ResilientImage';
@@ -53,23 +49,11 @@ export const PerfumeDetailsModal = memo(function PerfumeDetailsModal({
     [perfume, preferDiscountedDefault, selectedVariantLabel]
   );
 
-  const modalWhatsappUrl = useMemo(() => {
-    if (!perfume || !activeVariant) return '#';
-    const message = buildPerfumeOrderMessage(
-      settings.brandName,
-      perfume,
-      activeVariant.label,
-      activeVariant.price,
-      selectedRate
-    );
-    return buildWhatsAppUrl(settings.whatsappNumber, message);
-  }, [
-    activeVariant,
-    perfume,
-    selectedRate,
-    settings.brandName,
-    settings.whatsappNumber,
-  ]);
+  const [orderNotice, setOrderNotice] = useState('');
+
+  useEffect(() => {
+    setOrderNotice('');
+  }, [perfume?.id]);
 
   if (!perfume || !activeVariant) return null;
 
@@ -98,7 +82,7 @@ export const PerfumeDetailsModal = memo(function PerfumeDetailsModal({
         </button>
 
         <div className="bg-surface border border-border rounded-xl w-full overflow-hidden grid grid-cols-1 md:grid-cols-2 max-h-[84vh] overflow-y-auto">
-          <div className="aspect-[4/3] md:aspect-auto md:min-h-[340px] bg-surface-alt overflow-hidden">
+          <div className="aspect-[4/3] md:aspect-auto md:min-h-[340px] bg-white p-4 sm:p-6 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-l border-border/60">
             <ResilientImage
               src={perfume.imageUrl}
               alt={perfume.name}
@@ -106,7 +90,7 @@ export const PerfumeDetailsModal = memo(function PerfumeDetailsModal({
               priority
               deferUntilVisible={false}
               targetWidth={720}
-              className="w-full h-full object-cover object-center"
+              className="w-full h-full max-h-[340px] md:max-h-[420px] object-contain object-center"
             />
           </div>
           <div className="p-6 sm:p-8 flex flex-col justify-between space-y-5">
@@ -215,16 +199,22 @@ export const PerfumeDetailsModal = memo(function PerfumeDetailsModal({
                   <span>أضف للسلة</span>
                 </button>
 
-                <a
-                  href={modalWhatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOrderNotice('تم إيقاف التحويل الخارجي إلى واتساب حالياً (وضع عرض فقط).')
+                  }
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-whatsapp text-white text-sm font-medium hover:bg-whatsapp-hover transition-colors min-h-[44px]"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>اطلب عبر واتساب</span>
-                </a>
+                </button>
               </div>
+              {orderNotice && (
+                <p role="status" className="text-xs text-ink-muted text-center">
+                  {orderNotice}
+                </p>
+              )}
             </div>
           </div>
         </div>

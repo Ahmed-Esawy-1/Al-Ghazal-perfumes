@@ -64,8 +64,8 @@ export const PerfumeCard = memo(function PerfumeCard({
       onKeyDown={handleCardKeyDown}
       className={`group flex flex-col justify-between rounded-xl border border-border bg-surface overflow-hidden cursor-pointer transition-transform duration-200 hover:-translate-y-0.5 hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent ${className}`}
     >
-      {/* Full-Width Product Image Frame */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-alt">
+      {/* Full-Product Image Frame (no cropping) */}
+      <div className="relative aspect-square w-full overflow-hidden bg-white p-2.5 sm:p-3 border-b border-border/50 flex items-center justify-center">
         <ResilientImage
           src={perfume.imageUrl}
           alt={`${perfume.name} - ${settings.brandName}`}
@@ -74,7 +74,7 @@ export const PerfumeCard = memo(function PerfumeCard({
           deferUntilVisible={false}
           loading={priority ? 'eager' : 'lazy'}
           targetWidth={480}
-          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+          className="w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
         />
       </div>
 
@@ -147,28 +147,5 @@ export const PerfumeCard = memo(function PerfumeCard({
         </div>
       </div>
     </article>
-  );
-});
-
-export const PerfumeCardSkeleton = memo(function PerfumeCardSkeleton({
-  className = '',
-}: {
-  className?: string;
-}) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`flex flex-col rounded-xl border border-border bg-surface overflow-hidden animate-pulse ${className}`}
-    >
-      <div className="aspect-[4/3] w-full bg-surface-alt" />
-      <div className="p-3 sm:p-4 space-y-2.5">
-        <div className="h-3 w-2/3 bg-surface-alt rounded" />
-        <div className="h-4 w-5/6 bg-surface-alt rounded" />
-        <div className="pt-2 border-t border-border/60 space-y-2">
-          <div className="h-4 w-1/2 bg-surface-alt rounded" />
-          <div className="h-9 sm:h-10 w-full bg-surface-alt rounded-lg" />
-        </div>
-      </div>
-    </div>
   );
 });

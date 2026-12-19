@@ -2,7 +2,6 @@ import { signOut, User } from 'firebase/auth';
 import {
   ArrowRight,
   CheckCircle2,
-  Globe,
   HelpCircle,
   ShieldCheck,
   Star,
@@ -14,6 +13,10 @@ import React, { memo, useCallback, useEffect, useState } from 'react';
 import { auth } from '../../lib/firebase/firebase';
 import {
   BOOTSTRAPPED_OWNER_EMAIL,
+  DASHBOARD_PERFUMES_PAGE_SIZE,
+  fetchAllPerfumesForDashboardSearch,
+  fetchDashboardPerfumesCount,
+  fetchDashboardPerfumesPage,
   saveStoreSettings,
   subscribeRegisteredUsers,
 } from '../../lib/firebase/firestoreStore';
@@ -29,6 +32,7 @@ import {
   UserRole,
 } from '../../types/store';
 import { BrandMark } from '../shared/BrandMark';
+import { LoadingSpinner } from '../shared/LoadingSpinner';
 import { AdminsTab } from './AdminsTab';
 import { BrandHeroTab } from './BrandHeroTab';
 import { CategoriesTab } from './CategoriesTab';
@@ -36,12 +40,10 @@ import { FaqsTab } from './FaqsTab';
 import { OffersTab } from './OffersTab';
 import { PerfumesTab } from './PerfumesTab';
 import { ReviewsTab } from './ReviewsTab';
-import { SeoTab } from './SeoTab';
 import { ShippingTab } from './ShippingTab';
 import { DashboardNotice, DashboardTab } from './types';
 
 interface AdminDashboardProps {
-  perfumes: Perfume[];
   categories: Category[];
   offers: Offer[];
   shippingRates: ShippingRate[];
@@ -56,7 +58,6 @@ interface AdminDashboardProps {
 }
 
 export const AdminDashboard = memo(function AdminDashboard({
-  perfumes,
   categories,
   offers,
   shippingRates,
@@ -73,11 +74,109 @@ export const AdminDashboard = memo(function AdminDashboard({
   const [statusMessage, setStatusMessage] = useState<DashboardNotice | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Brand & SEO form state shared between BrandHeroTab and SeoTab
+  // Brand & Hero settings form state
   const [settingsForm, setSettingsForm] = useState<StoreSettings>(settings);
 
   // Owner-only Users/Admins list
   const [registeredUsers, setRegisteredUsers] = useState<UserAccount[]>([]);
+
+  const showNotice = useCallback((type: 'success' | 'error', text: string) => {
+    setStatusMessage({ type, text });
+  }, []);
+
+  // Paginated perfumes inside dashboard (10 by 10)
+  const [dashboardPerfumes, setDashboardPerfumes] = useState<Perfume[]>([]);
+  const [totalPerfumesCount, setTotalPerfumesCount] = useState<number | null>(null);
+  const [lastPerfumeId, setLastPerfumeId] = useState<string | null>(null);
+  const [hasMorePerfumes, setHasMorePerfumes] = useState(false);
+  const [loadingPerfumes, setLoadingPerfumes] = useState(true);
+  const [loadingMorePerfumes, setLoadingMorePerfumes] = useState(false);
+  const [allPerfumesLoaded, setAllPerfumesLoaded] = useState(false);
+
+
+
+  useEffect(() => {
+    if (authLoading || (userRole !== 'owner' && userRole !== 'admin')) return;
+    let active = true;
+    setLoadingPerfumes(true);
+    Promise.all([
+      fetchDashboardPerfumesPage({ pageSize: DASHBOARD_PERFUMES_PAGE_SIZE }),
+      fetchDashboardPerfumesCount(),
+    ])
+      .then(([page, count]) => {
+        if (!active) return;
+        setDashboardPerfumes(page.perfumes);
+        setLastPerfumeId(page.lastId);
+        setHasMorePerfumes(page.hasMore);
+        setTotalPerfumesCount(count);
+        setAllPerfumesLoaded(!page.hasMore);
+      })
+      .catch(() => {
+        if (!active) return;
+        setHasMorePerfumes(false);
+      })
+      .finally(() => {
+        if (active) setLoadingPerfumes(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authLoading, userRole]);
+
+  const handleLoadMorePerfumes = useCallback(async () => {
+    if (loadingMorePerfumes || !hasMorePerfumes || !lastPerfumeId) return;
+    setLoadingMorePerfumes(true);
+    try {
+      const page = await fetchDashboardPerfumesPage({
+        afterId: lastPerfumeId,
+        pageSize: DASHBOARD_PERFUMES_PAGE_SIZE,
+      });
+      setDashboardPerfumes((prev) => {
+        const byId = new Map(prev.map((p) => [p.id, p]));
+        page.perfumes.forEach((p) => byId.set(p.id, p));
+        return Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+      });
+      setLastPerfumeId(page.lastId);
+      setHasMorePerfumes(page.hasMore);
+      if (!page.hasMore) setAllPerfumesLoaded(true);
+    } catch {
+      showNotice('error', 'تعذر تحميل المزيد من العطور.');
+    } finally {
+      setLoadingMorePerfumes(false);
+    }
+  }, [hasMorePerfumes, lastPerfumeId, loadingMorePerfumes, showNotice]);
+
+  const handlePerfumeSearchActive = useCallback(async () => {
+    if (allPerfumesLoaded || !hasMorePerfumes || loadingMorePerfumes) return;
+    setLoadingMorePerfumes(true);
+    try {
+      const allItems = await fetchAllPerfumesForDashboardSearch();
+      setDashboardPerfumes(allItems);
+      setHasMorePerfumes(false);
+      setAllPerfumesLoaded(true);
+      setTotalPerfumesCount(allItems.length);
+    } catch {
+      // Keep already loaded perfumes cleanly
+    } finally {
+      setLoadingMorePerfumes(false);
+    }
+  }, [allPerfumesLoaded, hasMorePerfumes, loadingMorePerfumes]);
+
+  const handlePerfumeSaved = useCallback((saved: Perfume, isNew: boolean) => {
+    setDashboardPerfumes((prev) => {
+      const byId = new Map(prev.map((p) => [p.id, p]));
+      byId.set(saved.id, saved);
+      return Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+    });
+    if (isNew) {
+      setTotalPerfumesCount((prev) => (prev !== null ? prev + 1 : prev));
+    }
+  }, []);
+
+  const handlePerfumeDeleted = useCallback((id: string) => {
+    setDashboardPerfumes((prev) => prev.filter((p) => p.id !== id));
+    setTotalPerfumesCount((prev) => (prev !== null ? Math.max(0, prev - 1) : prev));
+  }, []);
 
   useEffect(() => {
     setSettingsForm(settings);
@@ -95,7 +194,7 @@ export const AdminDashboard = memo(function AdminDashboard({
   useEffect(() => {
     if (userRole !== 'owner') {
       setRegisteredUsers([]);
-      if (activeTab === 'admins' || activeTab === 'seo') {
+      if (activeTab === 'admins') {
         setActiveTab('perfumes');
       }
       return;
@@ -107,9 +206,7 @@ export const AdminDashboard = memo(function AdminDashboard({
     return () => unsub();
   }, [userRole, activeTab]);
 
-  const showNotice = useCallback((type: 'success' | 'error', text: string) => {
-    setStatusMessage({ type, text });
-  }, []);
+
 
   const handleLogout = useCallback(async () => {
     await signOut(auth);
@@ -118,22 +215,10 @@ export const AdminDashboard = memo(function AdminDashboard({
   const handleSaveSettingsForm = async (e: React.FormEvent) => {
     e.preventDefault();
     const isOwner = userRole === 'owner';
-    if (
-      isOwner &&
-      (settingsForm.seoTitle.trim().length < 10 || settingsForm.seoDescription.trim().length < 20)
-    ) {
-      showNotice('error', 'عنوان SEO يجب أن يكون 10 أحرف على الأقل والوصف 20 حرفاً على الأقل.');
-      return;
-    }
     setSaving(true);
     try {
       await saveStoreSettings(settingsForm, isOwner);
-      showNotice(
-        'success',
-        activeTab === 'seo'
-          ? 'تم حفظ إعدادات SEO وتحديث الموقع مباشرة.'
-          : 'تم حفظ إعدادات البراند وواتساب بنجاح.'
-      );
+      showNotice('success', 'تم حفظ إعدادات البراند والهيرو بنجاح.');
     } catch {
       showNotice('error', 'تعذر حفظ الإعدادات. يرجى التحقق من المدخلات والصلاحيات.');
     } finally {
@@ -143,8 +228,8 @@ export const AdminDashboard = memo(function AdminDashboard({
 
   if (authLoading) {
     return (
-      <main className="min-h-[75vh] flex items-center justify-center p-6">
-        <div className="text-sm text-ink-muted">جاري التحقق من صلاحيات الإدارة...</div>
+      <main className="min-h-[75vh] flex items-center justify-center p-6 bg-canvas">
+        <LoadingSpinner label="جاري التحقق من صلاحيات الإدارة..." minHeightClass="min-h-[200px]" />
       </main>
     );
   }
@@ -332,7 +417,7 @@ export const AdminDashboard = memo(function AdminDashboard({
                 : 'bg-surface border border-border text-ink-muted hover:text-ink'
             }`}
           >
-            العطور ({perfumes.length})
+            العطور ({totalPerfumesCount ?? dashboardPerfumes.length})
           </button>
           <button
             type="button"
@@ -405,45 +490,39 @@ export const AdminDashboard = memo(function AdminDashboard({
           </button>
 
           {userRole === 'owner' && (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveTab('seo')}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  activeTab === 'seo'
-                    ? 'bg-accent text-accent-contrast'
-                    : 'bg-surface border border-accent/40 text-accent hover:bg-surface-alt'
-                }`}
-              >
-                <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>تحسين محركات البحث</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('admins')}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  activeTab === 'admins'
-                    ? 'bg-accent text-accent-contrast'
-                    : 'bg-surface border border-accent/40 text-accent hover:bg-surface-alt'
-                }`}
-              >
-                <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>إدارة المشرفين</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setActiveTab('admins')}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                activeTab === 'admins'
+                  ? 'bg-accent text-accent-contrast'
+                  : 'bg-surface border border-accent/40 text-accent hover:bg-surface-alt'
+              }`}
+            >
+              <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>إدارة المشرفين</span>
+            </button>
           )}
         </div>
 
         {/* Active Tab Content */}
         {activeTab === 'perfumes' && (
           <PerfumesTab
-            perfumes={perfumes}
+            perfumes={dashboardPerfumes}
+            totalCount={totalPerfumesCount}
+            loading={loadingPerfumes}
+            hasMore={hasMorePerfumes}
+            loadingMore={loadingMorePerfumes}
             categories={categories}
             user={user}
             saving={saving}
             setSaving={setSaving}
             showNotice={showNotice}
             onManageCategories={() => setActiveTab('categories')}
+            onLoadMore={handleLoadMorePerfumes}
+            onSearchActive={handlePerfumeSearchActive}
+            onPerfumeSaved={handlePerfumeSaved}
+            onPerfumeDeleted={handlePerfumeDeleted}
           />
         )}
 
@@ -496,7 +575,10 @@ export const AdminDashboard = memo(function AdminDashboard({
 
         {activeTab === 'brand' && (
           <BrandHeroTab
-            perfumes={perfumes}
+            perfumes={dashboardPerfumes}
+            hasMorePerfumes={hasMorePerfumes}
+            loadingMorePerfumes={loadingMorePerfumes}
+            onLoadMorePerfumes={handleLoadMorePerfumes}
             settingsForm={settingsForm}
             setSettingsForm={setSettingsForm}
             user={user}
@@ -504,15 +586,6 @@ export const AdminDashboard = memo(function AdminDashboard({
             saving={saving}
             setSaving={setSaving}
             showNotice={showNotice}
-            onSaveSettings={handleSaveSettingsForm}
-          />
-        )}
-
-        {activeTab === 'seo' && userRole === 'owner' && (
-          <SeoTab
-            settingsForm={settingsForm}
-            setSettingsForm={setSettingsForm}
-            saving={saving}
             onSaveSettings={handleSaveSettingsForm}
           />
         )}

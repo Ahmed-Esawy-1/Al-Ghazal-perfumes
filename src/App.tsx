@@ -5,9 +5,8 @@ import { DeferredSection } from './components/storefront/DeferredSection';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { FaqSection } from './components/storefront/FaqSection';
 import { HeroSection } from './components/storefront/HeroSection';
+import { LoadingSpinner } from './components/shared/LoadingSpinner';
 import { Navbar } from './components/shared/Navbar';
-import { PerfumeCardSkeleton } from './components/storefront/PerfumeCard';
-import { SeoHeadSync } from './components/shared/SeoHeadSync';
 import { ShippingRatesSection } from './components/storefront/ShippingRatesSection';
 import { DEFAULT_STORE_SETTINGS } from './data/defaultCatalog';
 import { readStoredCart, writeStoredCart } from './lib/store/cartStore';
@@ -24,14 +23,12 @@ import {
   subscribeCategories,
   subscribeFaqs,
   subscribeOffers,
-  subscribePerfumes,
   subscribeReviews,
   subscribeSettings,
   subscribeShippingRates,
   syncUserProfile,
 } from './lib/firebase/firestoreStore';
 import { lazyWithRetry } from './lib/utils/lazyWithRetry';
-import { hasBeforeAfterDiscount } from './lib/store/perfumeHelpers';
 import { readStoreCache, writeStoreCache } from './lib/firebase/storeCache';
 import {
   CartItem,
@@ -86,13 +83,8 @@ function getAuthModeFromSearch(search: string): 'login' | 'signup' {
 
 function SectionLoaderFallback() {
   return (
-    <div className="py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
-        <PerfumeCardSkeleton />
-        <PerfumeCardSkeleton />
-        <PerfumeCardSkeleton className="hidden sm:flex" />
-        <PerfumeCardSkeleton className="hidden lg:flex" />
-      </div>
+    <div className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <LoadingSpinner label="جاري التحميل..." minHeightClass="min-h-[260px]" />
     </div>
   );
 }
@@ -289,19 +281,6 @@ function ElGhazalApp() {
   useEffect(() => {
     const canManage = userRole === 'owner' || userRole === 'admin';
     if (route === 'dashboard' && canManage) {
-      const unsubPerfumes = subscribePerfumes(
-        (items) => {
-          setFirestorePerfumes(items);
-          setDiscountedPerfumes(items.filter((p) => hasBeforeAfterDiscount(p)));
-          setRegularPerfumes(items.filter((p) => !hasBeforeAfterDiscount(p)));
-          setHeroPerfumes(items);
-          setHasMoreDiscounts(false);
-          setHasMoreRegularPerfumes(false);
-          writeStoreCache({ perfumes: items });
-          setLoadingCatalog(false);
-        },
-        () => setLoadingCatalog(false)
-      );
       const unsubCategories = subscribeCategories((items) => {
         setFirestoreCategories(items);
         writeStoreCache({ categories: items });
@@ -325,9 +304,9 @@ function ElGhazalApp() {
         setFirestoreSettings(data);
         writeStoreCache({ settings: data });
       });
+      setLoadingCatalog(false);
 
       return () => {
-        unsubPerfumes();
         unsubCategories();
         unsubOffers();
         unsubShipping();
@@ -721,13 +700,6 @@ function ElGhazalApp() {
 
   return (
     <div dir="rtl" className="min-h-screen bg-canvas text-ink flex flex-col">
-      <SeoHeadSync
-        settings={activeSettings}
-        perfumes={activePerfumes}
-        faqs={activeFaqs}
-        route={route}
-      />
-
       <Navbar
         settings={activeSettings}
         route={route}
@@ -755,7 +727,6 @@ function ElGhazalApp() {
       ) : route === 'dashboard' ? (
         <Suspense fallback={<SectionLoaderFallback />}>
           <AdminDashboard
-            perfumes={activePerfumes}
             categories={activeCategories}
             offers={activeOffers}
             shippingRates={activeShippingRates}
@@ -855,7 +826,6 @@ function ElGhazalApp() {
                 settings={activeSettings}
                 user={user}
                 userRole={userRole}
-                onOpenAuth={() => handleOpenAuth('login')}
                 onReviewSubmitted={handleReviewSubmitted}
               />
             </Suspense>

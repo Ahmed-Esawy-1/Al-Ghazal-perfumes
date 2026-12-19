@@ -173,7 +173,7 @@
     },
     "CustomerReview": {
       "title": "CustomerReview",
-      "description": "Verified customer rating and testimonial displayed on the storefront after approval.",
+      "description": "Customer rating and testimonial (submitted by guests or signed-in users) displayed on the storefront after approval.",
       "type": "object",
       "properties": {
         "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },

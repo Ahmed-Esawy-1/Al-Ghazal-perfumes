@@ -174,13 +174,13 @@ export const HeroSection = memo(function HeroSection({
                     aria-label={`عرض تفاصيل عطر ${activeItem.name}`}
                     className="group w-full text-right block focus-visible:outline-2 focus-visible:outline-accent rounded-lg"
                   >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-surface-alt">
+                    <div className="relative aspect-[4/3] sm:aspect-[5/4] w-full overflow-hidden rounded-lg bg-white border border-border/60 p-4 sm:p-6 flex items-center justify-center">
                       <motion.div
                         key={activeItem.id}
                         initial={reduceMotion ? false : { opacity: 0.45 }}
                         animate={{ opacity: 1 }}
                         transition={{ duration: 0.2 }}
-                        className="w-full h-full"
+                        className="w-full h-full flex items-center justify-center"
                       >
                         <ResilientImage
                           src={activeItem.imageUrl}
@@ -189,7 +189,7 @@ export const HeroSection = memo(function HeroSection({
                           priority
                           deferUntilVisible={false}
                           targetWidth={720}
-                          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                          className="w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
                         />
                       </motion.div>
                     </div>

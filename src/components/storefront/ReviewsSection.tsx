@@ -2,15 +2,16 @@ import { User } from 'firebase/auth';
 import {
   ChevronLeft,
   ChevronRight,
-  Loader2,
-  MessageCircle,
   Plus,
   Star,
 } from 'lucide-react';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_CUSTOMER_REVIEWS } from '../../data/defaultCatalog';
 import { saveReview } from '../../lib/firebase/firestoreStore';
-import { buildWhatsAppUrl } from '../../lib/store/whatsapp';
+import { getAuthorInitials } from '../../lib/utils/getAuthorInitials';
+import { useHorizontalScrollState } from '../../lib/utils/useHorizontalScrollState';
 import { CustomerReview, Perfume, StoreSettings, UserRole } from '../../types/store';
+import { LoadingSpinner } from '../shared/LoadingSpinner';
 import { RequiredMark } from '../shared/RequiredMark';
 
 interface ReviewsSectionProps {
@@ -22,7 +23,6 @@ interface ReviewsSectionProps {
   settings: StoreSettings;
   user: User | null;
   userRole: UserRole;
-  onOpenAuth: () => void;
   onReviewSubmitted?: (review: CustomerReview) => void;
 }
 
@@ -35,7 +35,6 @@ export const ReviewsSection = memo(function ReviewsSection({
   settings,
   user,
   userRole,
-  onOpenAuth,
   onReviewSubmitted,
 }: ReviewsSectionProps) {
   const [showReviewForm, setShowReviewForm] = useState(false);
@@ -58,13 +57,30 @@ export const ReviewsSection = memo(function ReviewsSection({
     moved: boolean;
   }>({ isDown: false, startX: 0, scrollLeft: 0, moved: false });
 
-  const visibleReviews = useMemo(() => reviews.filter((r) => r.isApproved), [reviews]);
+  const approvedFirestoreReviews = useMemo(
+    () => reviews.filter((r) => r.isApproved),
+    [reviews]
+  );
+
+  const visibleReviews = useMemo(
+    () =>
+      approvedFirestoreReviews.length > 0
+        ? approvedFirestoreReviews
+        : DEFAULT_CUSTOMER_REVIEWS,
+    [approvedFirestoreReviews]
+  );
 
   const avgRating = useMemo(() => {
     if (visibleReviews.length === 0) return '5.0';
     const sum = visibleReviews.reduce((acc, r) => acc + r.rating, 0);
     return (sum / visibleReviews.length).toFixed(1);
   }, [visibleReviews]);
+
+  const { canPrev, canNext } = useHorizontalScrollState(
+    trackRef,
+    visibleReviews.length + (hasMoreReviews ? 1 : 0),
+    hasMoreReviews
+  );
 
   useEffect(() => {
     const rootEl = trackRef.current;
@@ -118,14 +134,11 @@ export const ReviewsSection = memo(function ReviewsSection({
     dragStateRef.current.isDown = false;
   }, []);
 
-  const canSubmitDirectly = Boolean(
-    user && (user.emailVerified || userRole === 'owner' || userRole === 'admin')
-  );
   const isStaff = userRole === 'owner' || userRole === 'admin';
+  const authorInitialsPreview = useMemo(() => getAuthorInitials(authorName), [authorName]);
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !canSubmitDirectly) return;
     setFeedback(null);
 
     if (authorName.trim().length < 2 || city.trim().length < 2 || comment.trim().length < 5) {
@@ -136,6 +149,7 @@ export const ReviewsSection = memo(function ReviewsSection({
       return;
     }
 
+    const actorUid = user?.uid || 'guest';
     setSubmitting(true);
     try {
       const newReview: CustomerReview = {
@@ -146,9 +160,9 @@ export const ReviewsSection = memo(function ReviewsSection({
         rating,
         comment: comment.trim(),
         isApproved: isStaff,
-        userId: user.uid,
+        userId: actorUid,
       };
-      await saveReview(newReview, true, user.uid);
+      await saveReview(newReview, true, actorUid);
       if (isStaff && onReviewSubmitted) {
         onReviewSubmitted(newReview);
       }
@@ -161,28 +175,19 @@ export const ReviewsSection = memo(function ReviewsSection({
         type: 'success',
         text: isStaff
           ? 'تم نشر التقييم في المتجر بنجاح.'
-          : 'شكراً لتقييمك! تم استلام رأيك بنجاح وسيظهر بعد المراجعة مباشرة.',
+          : 'شكراً لتقييمك! تم استلام رأيك بنجاح وسيظهر بعد مراجعة الإدارة.',
       });
     } catch {
       setFeedback({
         type: 'error',
-        text: 'تعذر إرسال التقييم حالياً. يمكنك إرساله عبر واتساب أو المحاولة لاحقاً.',
+        text: 'تعذر إرسال التقييم حالياً. يرجى المحاولة مرة أخرى.',
       });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const whatsappReviewUrl = useMemo(
-    () =>
-      buildWhatsAppUrl(
-        settings.whatsappNumber,
-        `مرحباً ${settings.brandName}، أود مشاركة تقييمي لعطركم:\nالاسم: ${
-          authorName.trim() || ''
-        }\nالتقييم: ${rating}/5\nرأيي: ${comment.trim() || ''}`
-      ),
-    [authorName, comment, rating, settings.brandName, settings.whatsappNumber]
-  );
+
 
   return (
     <section id="reviews" className="py-16 lg:py-24 border-b border-border bg-surface-alt/30">
@@ -213,16 +218,18 @@ export const ReviewsSection = memo(function ReviewsSection({
                 <button
                   type="button"
                   onClick={() => scrollSwiper('prev')}
+                  disabled={!canPrev}
                   aria-label="التقييمات السابقة"
-                  className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors"
+                  className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-surface"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollSwiper('next')}
+                  disabled={!canNext}
                   aria-label="التقييمات التالية"
-                  className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors"
+                  className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-surface"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -246,153 +253,135 @@ export const ReviewsSection = memo(function ReviewsSection({
           </div>
         </div>
 
-        {/* Review Submission Form */}
+        {/* Review Submission Form (open to everyone — no login required) */}
         {showReviewForm && (
           <div className="rounded-xl border border-border bg-surface p-6 sm:p-8 space-y-5">
-            {canSubmitDirectly ? (
-              <form onSubmit={handleSubmitReview} className="space-y-5">
+            <form onSubmit={handleSubmitReview} className="space-y-5">
+              <div className="flex items-center justify-between gap-4">
                 <div className="space-y-1">
                   <h3 className="font-display text-xl font-bold text-ink">شارك تجربتك</h3>
                   <p className="text-xs text-ink-muted">
-                    رأيك يساعد العملاء الآخرين في اختيار العطر الأنسب لذوقهم.
+                    يمكنك إضافة تقييمك مباشرة بدون تسجيل دخول — رأيك يساعد العملاء الآخرين.
                   </p>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="review-author" className="block text-xs font-medium text-ink">
-                      الاسم <RequiredMark />
-                    </label>
-                    <input
-                      id="review-author"
-                      type="text"
-                      required
-                      maxLength={80}
-                      value={authorName}
-                      onChange={(e) => setAuthorName(e.target.value)}
-                      placeholder="مثال: كريم محمد"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-canvas text-sm text-ink focus:outline-none focus:border-accent"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="review-city" className="block text-xs font-medium text-ink">
-                      المحافظة <RequiredMark />
-                    </label>
-                    <input
-                      id="review-city"
-                      type="text"
-                      required
-                      maxLength={60}
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="مثال: القاهرة"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-canvas text-sm text-ink focus:outline-none focus:border-accent"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="review-perfume" className="block text-xs font-medium text-ink">
-                      العطر (اختياري)
-                    </label>
-                    <select
-                      id="review-perfume"
-                      value={perfumeName}
-                      onChange={(e) => setPerfumeName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-canvas text-sm text-ink focus:outline-none focus:border-accent"
-                    >
-                      <option value="">اختر العطر (اختياري)</option>
-                      {perfumes.map((p) => (
-                        <option key={p.id} value={p.name}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div
+                  title="صورة الحروف التلقائية لتقييمك"
+                  className="w-11 h-11 rounded-full bg-accent/12 border border-accent/30 text-accent flex items-center justify-center gap-0.5 text-sm font-bold shrink-0 select-none"
+                  aria-hidden="true"
+                >
+                  {authorInitialsPreview.map((ch, idx) => (
+                    <span key={idx}>{ch}</span>
+                  ))}
                 </div>
+              </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <span className="block text-xs font-medium text-ink">التقييم</span>
-                  <div className="flex items-center gap-1.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => setRating(star)}
-                        aria-label={`${star} نجوم`}
-                        className="p-1.5 rounded-md hover:bg-surface-alt transition-colors"
-                      >
-                        <Star
-                          className={`w-5 h-5 ${
-                            star <= rating ? 'fill-accent text-accent' : 'text-border'
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="review-comment" className="block text-xs font-medium text-ink">
-                    تعليقك على الثبات والفوحان والتوصيل <RequiredMark />
+                  <label htmlFor="review-author" className="block text-xs font-medium text-ink">
+                    الاسم الكامل <RequiredMark />
                   </label>
-                  <textarea
-                    id="review-comment"
-                    rows={3}
+                  <input
+                    id="review-author"
+                    type="text"
                     required
-                    maxLength={600}
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    placeholder="اكتب رأيك بكل صراحة..."
+                    maxLength={80}
+                    value={authorName}
+                    onChange={(e) => setAuthorName(e.target.value)}
+                    placeholder="مثال: كريم محمد"
                     className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-canvas text-sm text-ink focus:outline-none focus:border-accent"
                   />
                 </div>
-
-                {feedback && (
-                  <p
-                    role={feedback.type === 'error' ? 'alert' : 'status'}
-                    className={`text-xs font-medium ${
-                      feedback.type === 'error' ? 'text-danger' : 'text-whatsapp'
-                    }`}
-                  >
-                    {feedback.text}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-6 py-2.5 rounded-lg bg-ink text-surface text-sm font-medium hover:bg-ink/90 transition-colors disabled:opacity-50"
-                >
-                  {submitting ? 'جاري الإرسال...' : 'إرسال التقييم'}
-                </button>
-              </form>
-            ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <h3 className="font-display text-xl font-bold text-ink">شاركنا رأيك</h3>
-                  <p className="text-xs sm:text-sm text-ink-muted">
-                    لإضافة تقييمك مباشرة على الموقع سجّل دخولك عبر Google، أو أرسل رأيك إلينا عبر واتساب.
-                  </p>
+                <div className="space-y-1.5">
+                  <label htmlFor="review-city" className="block text-xs font-medium text-ink">
+                    المحافظة <RequiredMark />
+                  </label>
+                  <input
+                    id="review-city"
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="مثال: القاهرة"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-canvas text-sm text-ink focus:outline-none focus:border-accent"
+                  />
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={onOpenAuth}
-                    className="px-4 py-2.5 rounded-lg bg-ink text-surface text-xs sm:text-sm font-medium hover:bg-ink/90 transition-colors min-h-[42px]"
+                <div className="space-y-1.5">
+                  <label htmlFor="review-perfume" className="block text-xs font-medium text-ink">
+                    العطر (اختياري)
+                  </label>
+                  <select
+                    id="review-perfume"
+                    value={perfumeName}
+                    onChange={(e) => setPerfumeName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-canvas text-sm text-ink focus:outline-none focus:border-accent"
                   >
-                    تسجيل الدخول عبر Google
-                  </button>
-                  <a
-                    href={whatsappReviewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-whatsapp text-white text-xs sm:text-sm font-medium hover:bg-whatsapp-hover transition-colors min-h-[42px]"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>إرسال عبر واتساب</span>
-                  </a>
+                    <option value="">اختر العطر (اختياري)</option>
+                    {perfumes.map((p) => (
+                      <option key={p.id} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-            )}
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-ink">التقييم</span>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRating(star)}
+                      aria-label={`${star} نجوم`}
+                      className="p-1.5 rounded-md hover:bg-surface-alt transition-colors"
+                    >
+                      <Star
+                        className={`w-5 h-5 ${
+                          star <= rating ? 'fill-accent text-accent' : 'text-border'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="review-comment" className="block text-xs font-medium text-ink">
+                  تعليقك على الثبات والفوحان والتوصيل <RequiredMark />
+                </label>
+                <textarea
+                  id="review-comment"
+                  rows={3}
+                  required
+                  maxLength={600}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="اكتب رأيك بكل صراحة..."
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-canvas text-sm text-ink focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              {feedback && (
+                <p
+                  role={feedback.type === 'error' ? 'alert' : 'status'}
+                  className={`text-xs font-medium ${
+                    feedback.type === 'error' ? 'text-danger' : 'text-whatsapp'
+                  }`}
+                >
+                  {feedback.text}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-6 py-2.5 rounded-lg bg-ink text-surface text-sm font-medium hover:bg-ink/90 transition-colors disabled:opacity-50"
+              >
+                {submitting ? 'جاري الإرسال...' : 'إرسال التقييم'}
+              </button>
+            </form>
           </div>
         )}
 
@@ -413,43 +402,56 @@ export const ReviewsSection = memo(function ReviewsSection({
               aria-label="تقييمات العملاء الأفقية"
               className="flex items-stretch gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 cursor-grab active:cursor-grabbing select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {visibleReviews.map((review) => (
-                <article
-                  key={review.id}
-                  className="w-[86%] sm:w-[48%] lg:w-[32%] shrink-0 snap-start rounded-xl border border-border bg-surface p-6 flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div
-                      className="flex items-center gap-1 text-accent"
-                      aria-label={`تقييم ${review.rating} من 5`}
-                    >
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Star
-                          key={star}
-                          className={`w-4 h-4 ${
-                            star <= review.rating ? 'fill-accent text-accent' : 'text-border'
-                          }`}
-                          aria-hidden="true"
-                        />
-                      ))}
+              {visibleReviews.map((review) => {
+                const initials = getAuthorInitials(review.authorName);
+                return (
+                  <article
+                    key={review.id}
+                    className="w-[86%] sm:w-[48%] lg:w-[32%] shrink-0 snap-start rounded-xl border border-border bg-surface p-6 flex flex-col justify-between space-y-4"
+                  >
+                    <div className="space-y-3">
+                      <div
+                        className="flex items-center gap-1 text-accent"
+                        aria-label={`تقييم ${review.rating} من 5`}
+                      >
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`w-4 h-4 ${
+                              star <= review.rating ? 'fill-accent text-accent' : 'text-border'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        ))}
+                      </div>
+
+                      <p className="text-sm text-ink leading-relaxed">{review.comment}</p>
                     </div>
 
-                    <p className="text-sm text-ink leading-relaxed">{review.comment}</p>
-                  </div>
-
-                  <div className="pt-3 border-t border-border text-xs text-ink-muted flex flex-wrap items-center gap-1.5">
-                    <span className="font-bold text-ink">{review.authorName}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{review.city}</span>
-                    {review.perfumeName && (
-                      <>
+                    <div className="pt-3 border-t border-border flex items-center gap-3">
+                      <div
+                        className="w-9 h-9 rounded-full bg-accent/12 border border-accent/25 text-accent flex items-center justify-center gap-0.5 text-xs font-bold shrink-0 select-none"
+                        aria-hidden="true"
+                      >
+                        {initials.map((ch, i) => (
+                          <span key={i}>{ch}</span>
+                        ))}
+                      </div>
+                      <div className="min-w-0 text-xs text-ink-muted flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span className="font-bold text-ink">{review.authorName}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-accent">{review.perfumeName}</span>
-                      </>
-                    )}
-                  </div>
-                </article>
-              ))}
+                        <span>{review.city}</span>
+                        {review.perfumeName && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-accent">{review.perfumeName}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
 
               {/* Sentinel & Card-Shaped Skeleton Trigger for 5-by-5 Loading */}
               {hasMoreReviews && (
@@ -458,15 +460,7 @@ export const ReviewsSection = memo(function ReviewsSection({
                   className="w-[72%] sm:w-[38%] lg:w-[26%] shrink-0 snap-start rounded-xl border border-dashed border-accent/50 bg-surface p-6 flex flex-col items-center justify-center text-center space-y-3"
                 >
                   {loadingMoreReviews ? (
-                    <div className="w-full space-y-3 animate-pulse text-right">
-                      <div className="flex items-center justify-between">
-                        <div className="h-3.5 w-24 bg-surface-alt rounded" />
-                        <Loader2 className="w-4 h-4 text-accent animate-spin" aria-hidden="true" />
-                      </div>
-                      <div className="h-3 w-full bg-surface-alt rounded" />
-                      <div className="h-3 w-5/6 bg-surface-alt rounded" />
-                      <div className="pt-2 border-t border-border/60 h-3 w-1/2 bg-surface-alt rounded" />
-                    </div>
+                    <LoadingSpinner size="sm" label="جاري تحميل المزيد..." minHeightClass="min-h-[80px]" />
                   ) : (
                     <>
                       <p className="font-display text-lg font-bold text-ink">المزيد من الآراء</p>

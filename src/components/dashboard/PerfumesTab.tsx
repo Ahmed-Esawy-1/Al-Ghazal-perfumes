@@ -2,11 +2,12 @@ import { User } from 'firebase/auth';
 import { Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { removePerfume, savePerfume } from '../../lib/firebase/firestoreStore';
-import { uploadCompressedWithFallback } from '../../lib/media/cloudflareMedia';
+import { saveCompressedImage } from '../../lib/media/imageStorage';
 import { compressImageToWebp } from '../../lib/media/imageCompressor';
 import { smartSearchScore } from '../../lib/store/smartSearch';
 import { formatEgpPrice, isSafeHttpOrAssetUrl } from '../../lib/store/whatsapp';
 import { Category, Perfume, PerfumeVariant } from '../../types/store';
+import { LoadingSpinner } from '../shared/LoadingSpinner';
 import { RequiredMark } from '../shared/RequiredMark';
 import { ResilientImage } from '../shared/ResilientImage';
 import { RichTextEditor } from '../shared/RichTextEditor';
@@ -14,12 +15,20 @@ import { ShowNoticeFn } from './types';
 
 interface PerfumesTabProps {
   perfumes: Perfume[];
+  totalCount: number | null;
+  loading: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
   categories: Category[];
   user: User | null;
   saving: boolean;
   setSaving: (saving: boolean) => void;
   showNotice: ShowNoticeFn;
   onManageCategories: () => void;
+  onLoadMore: () => void;
+  onSearchActive: () => void;
+  onPerfumeSaved: (perfume: Perfume, isNew: boolean) => void;
+  onPerfumeDeleted: (id: string) => void;
 }
 
 const EMPTY_PERFUME: Perfume = {
@@ -41,12 +50,19 @@ const EMPTY_PERFUME: Perfume = {
 
 export function PerfumesTab({
   perfumes,
+  totalCount,
+  loading,
+  hasMore,
+  loadingMore,
   categories,
-  user,
   saving,
   setSaving,
   showNotice,
   onManageCategories,
+  onLoadMore,
+  onSearchActive,
+  onPerfumeSaved,
+  onPerfumeDeleted,
 }: PerfumesTabProps) {
   const [editingPerfume, setEditingPerfume] = useState<Perfume | null>(null);
   const [isNewPerfume, setIsNewPerfume] = useState(false);
@@ -71,20 +87,9 @@ export function PerfumesTab({
     setSaving(true);
     try {
       const { dataUrl, fileName } = await compressImageToWebp(file, 1000);
-      const idToken = user ? await user.getIdToken() : null;
-      const { imageUrl, storageProvider } = await uploadCompressedWithFallback(
-        dataUrl,
-        'perfumes',
-        idToken,
-        fileName
-      );
+      const { imageUrl } = await saveCompressedImage(dataUrl, 'perfumes', fileName);
       setEditingPerfume({ ...editingPerfume, imageUrl });
-      showNotice(
-        'success',
-        storageProvider === 'cloudinary'
-          ? 'تم ضغط الصورة وتحويلها إلى WebP ورفعها إلى Cloudinary بنجاح.'
-          : 'تم ضغط الصورة وتحويلها إلى WebP بنجاح.'
-      );
+      showNotice('success', 'تم ضغط الصورة وتحويلها إلى WebP بنجاح.');
     } catch (err) {
       showNotice('error', err instanceof Error ? err.message : 'تعذر رفع الصورة.');
     } finally {
@@ -120,6 +125,7 @@ export function PerfumesTab({
         id: editingPerfume.id || `perfume-${Date.now()}`,
       };
       await savePerfume(target, isNewPerfume);
+      onPerfumeSaved(target, isNewPerfume);
       setEditingPerfume(null);
       showNotice(
         'success',
@@ -136,6 +142,7 @@ export function PerfumesTab({
     setSaving(true);
     try {
       await removePerfume(id);
+      onPerfumeDeleted(id);
       showNotice('success', `تم حذف العطر "${name}".`);
     } catch {
       showNotice('error', 'تعذر حذف العطر.');
@@ -157,7 +164,13 @@ export function PerfumesTab({
             <input
               type="search"
               value={perfumeSearch}
-              onChange={(e) => setPerfumeSearch(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPerfumeSearch(next);
+                if (next.trim().length > 0) {
+                  onSearchActive();
+                }
+              }}
               placeholder="بحث ذكي عن عطر..."
               className="w-full pr-9 pl-3 py-2 rounded-lg border border-border bg-surface text-xs sm:text-sm text-ink focus:outline-none focus:border-accent"
             />
@@ -169,7 +182,7 @@ export function PerfumesTab({
               setEditingPerfume({
                 ...EMPTY_PERFUME,
                 category: categories[0]?.name || 'شرقي',
-                sortOrder: perfumes.length + 1,
+                sortOrder: (totalCount ?? perfumes.length) + 1,
               });
             }}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover transition-colors whitespace-nowrap"
@@ -593,80 +606,115 @@ export function PerfumesTab({
 
       {/* Perfumes Table */}
       <div className="bg-surface border border-border rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-right text-sm">
-            <thead className="bg-surface-alt/70 border-b border-border text-xs text-ink-muted">
-              <tr>
-                <th className="py-3.5 px-4 font-medium">العطر</th>
-                <th className="py-3.5 px-4 font-medium">التصنيف والحجم</th>
-                <th className="py-3.5 px-4 font-medium">السعر</th>
-                <th className="py-3.5 px-4 font-medium">الحالة</th>
-                <th className="py-3.5 px-4 font-medium">إجراءات</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filteredPerfumes.map((perfume) => (
-                <tr key={perfume.id} className="hover:bg-surface-alt/40 transition-colors">
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-14 h-11 rounded-md overflow-hidden bg-surface-alt/60 border border-border p-0.5 shrink-0 flex items-center justify-center">
-                        <ResilientImage
-                          src={perfume.imageUrl}
-                          alt={perfume.name}
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                      <div>
-                        <div className="font-bold text-ink">{perfume.name}</div>
-                        <div className="text-xs text-ink-muted line-clamp-1">{perfume.notes}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-xs text-ink-muted whitespace-nowrap">
-                    {perfume.category} · {perfume.size}
-                  </td>
-                  <td className="py-3 px-4 font-bold text-ink tabular-nums whitespace-nowrap">
-                    {formatEgpPrice(perfume.price)}
-                  </td>
-                  <td className="py-3 px-4 text-xs whitespace-nowrap">
-                    <span
-                      className={
-                        perfume.inStock ? 'text-whatsapp font-medium' : 'text-danger font-medium'
-                      }
-                    >
-                      {perfume.inStock ? 'متوفر' : 'غير متوفر'}
-                    </span>
-                    {perfume.isOffer && <span className="text-accent mr-2">· عرض</span>}
-                  </td>
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsNewPerfume(false);
-                          setEditingPerfume(perfume);
-                        }}
-                        aria-label={`تعديل ${perfume.name}`}
-                        className="p-2 rounded-lg border border-border text-ink hover:bg-surface-alt transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleDeletePerfume(perfume.id, perfume.name)}
-                        aria-label={`حذف ${perfume.name}`}
-                        className="p-2 rounded-lg border border-border text-danger hover:bg-danger/5 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
+        {loading ? (
+          <LoadingSpinner label="جاري تحميل العطور..." minHeightClass="min-h-[240px]" />
+        ) : filteredPerfumes.length === 0 ? (
+          <div className="p-10 text-center text-sm text-ink-muted">
+            {perfumeSearch.trim()
+              ? 'لا توجد عطور مطابقة لبحثك حالياً.'
+              : 'لا توجد عطور مضافة بعد. اضغط على "إضافة عطر جديد" للبدء.'}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-sm">
+              <thead className="bg-surface-alt/70 border-b border-border text-xs text-ink-muted">
+                <tr>
+                  <th className="py-3.5 px-4 font-medium">العطر</th>
+                  <th className="py-3.5 px-4 font-medium">التصنيف والحجم</th>
+                  <th className="py-3.5 px-4 font-medium">السعر</th>
+                  <th className="py-3.5 px-4 font-medium">الحالة</th>
+                  <th className="py-3.5 px-4 font-medium">إجراءات</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filteredPerfumes.map((perfume) => (
+                  <tr key={perfume.id} className="hover:bg-surface-alt/40 transition-colors">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-14 h-12 rounded-md overflow-hidden bg-white border border-border p-0.5 shrink-0 flex items-center justify-center">
+                          <ResilientImage
+                            src={perfume.imageUrl}
+                            alt={perfume.name}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div>
+                          <div className="font-bold text-ink">{perfume.name}</div>
+                          <div className="text-xs text-ink-muted line-clamp-1">{perfume.notes}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-ink-muted whitespace-nowrap">
+                      {perfume.category} · {perfume.size}
+                    </td>
+                    <td className="py-3 px-4 font-bold text-ink tabular-nums whitespace-nowrap">
+                      {formatEgpPrice(perfume.price)}
+                    </td>
+                    <td className="py-3 px-4 text-xs whitespace-nowrap">
+                      <span
+                        className={
+                          perfume.inStock ? 'text-whatsapp font-medium' : 'text-danger font-medium'
+                        }
+                      >
+                        {perfume.inStock ? 'متوفر' : 'غير متوفر'}
+                      </span>
+                      {perfume.isOffer && <span className="text-accent mr-2">· عرض</span>}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsNewPerfume(false);
+                            setEditingPerfume(perfume);
+                          }}
+                          aria-label={`تعديل ${perfume.name}`}
+                          className="p-2 rounded-lg border border-border text-ink hover:bg-surface-alt transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleDeletePerfume(perfume.id, perfume.name)}
+                          aria-label={`حذف ${perfume.name}`}
+                          className="p-2 rounded-lg border border-border text-danger hover:bg-danger/5 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Pagination footer: load 10 by 10 */}
+        {!loading && perfumes.length > 0 && (
+          <div className="px-4 py-3.5 border-t border-border bg-surface-alt/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-ink-muted tabular-nums">
+              {totalCount !== null
+                ? `عرض ${perfumes.length} من إجمالي ${totalCount} عطر`
+                : `تم تحميل ${perfumes.length} عطر${hasMore ? '+' : ''}`}
+            </p>
+            {hasMore && !perfumeSearch.trim() && (
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={onLoadMore}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg border border-border bg-surface text-xs sm:text-sm font-medium text-ink hover:bg-surface-alt transition-colors disabled:opacity-50"
+              >
+                {loadingMore ? (
+                  <LoadingSpinner size="sm" label="جاري تحميل 10 عطور أخرى..." minHeightClass="min-h-0 py-0.5" />
+                ) : (
+                  <span>تحميل 10 عطور أخرى</span>
+                )}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

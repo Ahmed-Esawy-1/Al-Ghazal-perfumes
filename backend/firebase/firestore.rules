@@ -303,7 +303,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(rateId);
     }
 
-    // Customer reviews: public can read approved reviews; signed-in verified users submit pending reviews; Admins/Owner moderate
+    // Customer reviews: public can read approved reviews; guests and signed-in users submit pending reviews; Admins/Owner moderate
     match /reviews/{reviewId} {
       allow get: if isValidId(reviewId) && (
         existing().isApproved == true ||
@@ -319,7 +319,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isAdmin() && incoming().userId == request.auth.uid) ||
-          (isEmailVerified() && incoming().userId == request.auth.uid && incoming().isApproved == false)
+          (isSignedIn() && incoming().userId == request.auth.uid && incoming().isApproved == false) ||
+          (!isSignedIn() && incoming().userId == 'guest' && incoming().isApproved == false)
         );
       allow update: if isAdmin()
         && isValidId(reviewId)

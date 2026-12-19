@@ -8,13 +8,15 @@ import React, {
   useState,
 } from 'react';
 import { hasBeforeAfterDiscount } from '../../lib/store/perfumeHelpers';
+import { useHorizontalScrollState } from '../../lib/utils/useHorizontalScrollState';
 import {
   Perfume,
   PerfumeVariant,
   ShippingRate,
   StoreSettings,
 } from '../../types/store';
-import { PerfumeCard, PerfumeCardSkeleton } from './PerfumeCard';
+import { LoadingSpinner } from '../shared/LoadingSpinner';
+import { PerfumeCard } from './PerfumeCard';
 import { PerfumeDetailsModal } from './PerfumeDetailsModal';
 
 interface DiscountsSwiperSectionProps {
@@ -62,6 +64,12 @@ export const DiscountsSwiperSection = memo(function DiscountsSwiperSection({
   const discountedPerfumes = useMemo(
     () => perfumes.filter((p) => hasBeforeAfterDiscount(p)),
     [perfumes]
+  );
+
+  const { canPrev, canNext } = useHorizontalScrollState(
+    trackRef,
+    discountedPerfumes.length,
+    hasMore
   );
 
   const triggerIndex = Math.max(0, discountedPerfumes.length - 2);
@@ -212,16 +220,18 @@ export const DiscountsSwiperSection = memo(function DiscountsSwiperSection({
               <button
                 type="button"
                 onClick={() => scrollSwiper('prev')}
+                disabled={!canPrev}
                 aria-label="الخصومات السابقة"
-                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors"
+                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-surface"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => scrollSwiper('next')}
+                disabled={!canNext}
                 aria-label="الخصومات التالية"
-                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors"
+                className="w-10 h-10 rounded-lg border border-border bg-surface text-ink hover:bg-surface-alt inline-flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-surface"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -230,11 +240,7 @@ export const DiscountsSwiperSection = memo(function DiscountsSwiperSection({
         </div>
 
         {loading ? (
-          <div className="flex gap-3 sm:gap-4 lg:gap-5 overflow-hidden">
-            {[1, 2, 3, 4].map((item) => (
-              <PerfumeCardSkeleton key={item} className={CARD_WIDTH_CLASSES} />
-            ))}
-          </div>
+          <LoadingSpinner label="جاري تحميل الخصومات..." minHeightClass="min-h-[260px]" />
         ) : (
           <div
             ref={trackRef}

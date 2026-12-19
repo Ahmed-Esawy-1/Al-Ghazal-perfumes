@@ -1,9 +1,9 @@
 import { MessageCircle, X } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { BRAND_FEATURES } from '../../data/defaultCatalog';
-import { buildWhatsAppUrl } from '../../lib/store/whatsapp';
 import { Offer, StoreSettings } from '../../types/store';
 import { FormattedText } from '../shared/FormattedText';
+import { LoadingSpinner } from '../shared/LoadingSpinner';
 import { ResilientImage } from '../shared/ResilientImage';
 
 interface OffersAndFeaturesProps {
@@ -18,10 +18,12 @@ export const OffersAndFeatures = memo(function OffersAndFeatures({
   loading = false,
 }: OffersAndFeaturesProps) {
   const [activeOffer, setActiveOffer] = useState<Offer | null>(null);
+  const [noticeOfferId, setNoticeOfferId] = useState<string | null>(null);
   const activeOffers = useMemo(() => offers.filter((o) => o.isActive), [offers]);
 
   const handleCloseModal = useCallback(() => {
     setActiveOffer(null);
+    setNoticeOfferId(null);
   }, []);
 
   return (
@@ -40,23 +42,7 @@ export const OffersAndFeatures = memo(function OffersAndFeatures({
           </div>
 
           {loading ? (
-            <div className="flex flex-col gap-5">
-              {[1, 2, 3].map((idx) => (
-                <div
-                  key={idx}
-                  aria-hidden="true"
-                  className="grid grid-cols-1 sm:grid-cols-12 rounded-xl border border-border bg-surface overflow-hidden animate-pulse"
-                >
-                  <div className="sm:col-span-4 aspect-[4/3] sm:aspect-auto sm:min-h-[190px] bg-surface-alt" />
-                  <div className="sm:col-span-8 p-6 space-y-3">
-                    <div className="h-3 w-36 bg-surface-alt rounded" />
-                    <div className="h-6 w-2/3 bg-surface-alt rounded" />
-                    <div className="h-4 w-full bg-surface-alt rounded" />
-                    <div className="h-10 w-44 bg-surface-alt rounded-lg" />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <LoadingSpinner label="جاري تحميل العروض..." minHeightClass="min-h-[220px]" />
           ) : activeOffers.length === 0 ? (
             <div className="rounded-xl border border-border bg-surface p-10 text-center text-sm text-ink-muted">
               لا توجد عروض مفعّلة حالياً، يمكنك تصفح التشكيلة الكاملة أعلاه أو مراسلتنا عبر واتساب.
@@ -64,10 +50,6 @@ export const OffersAndFeatures = memo(function OffersAndFeatures({
           ) : (
             <div className="flex flex-col gap-5">
               {activeOffers.map((offer, idx) => {
-                const offerUrl = buildWhatsAppUrl(
-                  settings.whatsappNumber,
-                  offer.whatsappMessage
-                );
                 return (
                   <article
                     key={offer.id}
@@ -115,23 +97,29 @@ export const OffersAndFeatures = memo(function OffersAndFeatures({
                         />
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-3 pt-2">
-                        <a
-                          href={offerUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-whatsapp text-white text-sm font-medium hover:bg-whatsapp-hover transition-colors whitespace-nowrap min-h-[44px]"
-                        >
-                          <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span>احجز الباقة عبر واتساب</span>
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => setActiveOffer(offer)}
-                          className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-border text-ink text-xs sm:text-sm font-medium hover:bg-surface-alt transition-colors min-h-[44px]"
-                        >
-                          تفاصيل الباقة
-                        </button>
+                      <div className="space-y-2 pt-2">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setNoticeOfferId(offer.id)}
+                            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-whatsapp text-white text-sm font-medium hover:bg-whatsapp-hover transition-colors whitespace-nowrap min-h-[44px]"
+                          >
+                            <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>احجز الباقة عبر واتساب</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveOffer(offer)}
+                            className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-border text-ink text-xs sm:text-sm font-medium hover:bg-surface-alt transition-colors min-h-[44px]"
+                          >
+                            تفاصيل الباقة
+                          </button>
+                        </div>
+                        {noticeOfferId === offer.id && (
+                          <p role="status" className="text-xs text-ink-muted">
+                            تم إيقاف التحويل الخارجي إلى واتساب حالياً (وضع عرض فقط).
+                          </p>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -190,18 +178,21 @@ export const OffersAndFeatures = memo(function OffersAndFeatures({
                     <FormattedText text={activeOffer.description} />
                   </div>
 
-                  <a
-                    href={buildWhatsAppUrl(
-                      settings.whatsappNumber,
-                      activeOffer.whatsappMessage
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setNoticeOfferId(`modal-${activeOffer.id}`)}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-whatsapp text-white text-sm font-medium hover:bg-whatsapp-hover transition-colors min-h-[44px]"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>احجز العرض عبر واتساب</span>
+                    </button>
+                    {noticeOfferId === `modal-${activeOffer.id}` && (
+                      <p role="status" className="text-xs text-ink-muted text-center">
+                        تم إيقاف التحويل الخارجي إلى واتساب حالياً (وضع عرض فقط).
+                      </p>
                     )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-whatsapp text-white text-sm font-medium hover:bg-whatsapp-hover transition-colors min-h-[44px]"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>احجز العرض عبر واتساب</span>
-                  </a>
+                  </div>
                 </div>
               </div>
             </div>

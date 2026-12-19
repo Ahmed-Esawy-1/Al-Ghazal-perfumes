@@ -24,6 +24,7 @@ import { auth, googleAuthProvider } from '../../lib/firebase/firebase';
 import { BOOTSTRAPPED_OWNER_EMAIL, syncUserProfile } from '../../lib/firebase/firestoreStore';
 import { StoreSettings, UserRole } from '../../types/store';
 import { BrandMark } from './BrandMark';
+import { LoadingSpinner } from './LoadingSpinner';
 import { RequiredMark } from './RequiredMark';
 
 interface AuthPageProps {
@@ -38,8 +39,9 @@ interface AuthPageProps {
 
 type AuthMode = 'login' | 'signup';
 
-function mapFirebaseAuthError(error: unknown): string {
+function mapFirebaseAuthError(error: unknown, method: 'google' | 'email' = 'email'): string {
   const code = (error as { code?: string })?.code || '';
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
   switch (code) {
     case 'auth/email-already-in-use':
       return 'هذا البريد الإلكتروني مسجل بالفعل. يمكنك تسجيل الدخول بدلاً من ذلك.';
@@ -55,10 +57,26 @@ function mapFirebaseAuthError(error: unknown): string {
       return 'تم تنفيذ محاولات كثيرة متتالية. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.';
     case 'auth/popup-closed-by-user':
       return 'تم إغلاق نافذة تسجيل الدخول عبر Google قبل إتمام العملية.';
+    case 'auth/cancelled-popup-request':
+      return 'تم إلغاء طلب تسجيل الدخول السابق. يرجى المحاولة مرة أخرى.';
+    case 'auth/popup-blocked':
+      return 'المتصفح منع نافذة تسجيل الدخول المنبثقة. اسمح بالنوافذ المنبثقة لهذا الموقع أو افتح التطبيق في تبويب مستقل ثم أعد المحاولة.';
+    case 'auth/unauthorized-domain':
+      return currentHost
+        ? `هذا النطاق (${currentHost}) غير مضاف ضمن النطاقات المصرّح بها (Authorized domains) في إعدادات Firebase Authentication لمشروع al-ghazal-perfumes.`
+        : 'هذا النطاق غير مضاف ضمن النطاقات المصرّح بها في إعدادات Firebase Authentication.';
+    case 'auth/account-exists-with-different-credential':
+      return 'هذا البريد مسجل بالفعل بطريقة دخول أخرى (مثل البريد وكلمة المرور).';
+    case 'auth/network-request-failed':
+      return 'تعذر الاتصال بخدمة المصادقة. تحقق من اتصال الإنترنت وحاول مرة أخرى.';
     case 'auth/operation-not-allowed':
-      return 'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل حالياً. يمكنك تسجيل الدخول مباشرة عبر حساب Google أو تفعيل الدخول بالبريد من إعدادات المصادقة.';
+      return method === 'google'
+        ? 'تسجيل الدخول بحساب Google غير مفعّل حالياً في Firebase Console. افتح Authentication → Sign-in method ثم فعّل مزوّد Google.'
+        : 'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل حالياً. يمكنك تسجيل الدخول مباشرة عبر حساب Google أو تفعيل الدخول بالبريد من إعدادات المصادقة.';
     default:
-      return 'تعذر إتمام العملية حالياً. يرجى المحاولة مرة أخرى.';
+      return code
+        ? `تعذر إتمام العملية حالياً (${code}). يرجى المحاولة مرة أخرى.`
+        : 'تعذر إتمام العملية حالياً. يرجى المحاولة مرة أخرى.';
   }
 }
 
@@ -96,7 +114,9 @@ export function AuthPage({
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err) {
-      setFeedback({ type: 'error', text: mapFirebaseAuthError(err) });
+      const code = (err as { code?: string })?.code || 'unknown';
+      console.error('Google Auth Error:', code, err);
+      setFeedback({ type: 'error', text: mapFirebaseAuthError(err, 'google') });
     } finally {
       setSubmitting(false);
     }
@@ -227,7 +247,7 @@ export function AuthPage({
   if (authLoading) {
     return (
       <main className="min-h-[75vh] flex items-center justify-center p-6 bg-canvas">
-        <p className="text-sm text-ink-muted">جاري التحقق من حالة الحساب...</p>
+        <LoadingSpinner label="جاري التحقق من حالة الحساب..." minHeightClass="min-h-[200px]" />
       </main>
     );
   }

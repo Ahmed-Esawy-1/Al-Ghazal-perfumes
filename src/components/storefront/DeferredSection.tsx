@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { PerfumeCardSkeleton } from './PerfumeCard';
+import { LoadingSpinner } from '../shared/LoadingSpinner';
 
 interface DeferredSectionProps {
   children: React.ReactNode;
@@ -81,18 +81,7 @@ export const DeferredSection = memo(function DeferredSection({
       aria-busy="true"
       className="w-full border-b border-border bg-canvas flex items-center justify-center px-4 sm:px-6 lg:px-8"
     >
-      <div className="max-w-7xl w-full mx-auto py-12 space-y-6">
-        <div className="space-y-2 animate-pulse">
-          <div className="h-3.5 w-28 bg-surface-alt rounded" />
-          <div className="h-7 w-56 bg-surface-alt rounded" />
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
-          <PerfumeCardSkeleton />
-          <PerfumeCardSkeleton />
-          <PerfumeCardSkeleton className="hidden sm:flex" />
-          <PerfumeCardSkeleton className="hidden lg:flex" />
-        </div>
-      </div>
+      <LoadingSpinner label="جاري تحميل القسم..." minHeightClass="min-h-[180px]" />
     </div>
   );
 });

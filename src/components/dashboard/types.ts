@@ -6,7 +6,6 @@ export type DashboardTab =
   | 'reviews'
   | 'faqs'
   | 'brand'
-  | 'seo'
   | 'admins';
 
 export interface DashboardNotice {

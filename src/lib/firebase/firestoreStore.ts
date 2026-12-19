@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   DocumentData,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -33,24 +34,17 @@ import {
   UserAccount,
   UserRole,
 } from '../../types/store';
-import { purgeEdgeStorefrontCache } from '../media/cloudflareMedia';
 import { hasBeforeAfterDiscount } from '../store/perfumeHelpers';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { clearStoreCache } from './storeCache';
 
 export const BOOTSTRAPPED_OWNER_EMAIL = 'aesawy995@gmail.com';
 export const PERFUMES_PAGE_SIZE = 5;
+export const DASHBOARD_PERFUMES_PAGE_SIZE = 10;
 export const REVIEWS_PAGE_SIZE = 5;
 
 function invalidateAllStoreCaches(): void {
   clearStoreCache();
-  const currentUser = auth.currentUser;
-  if (currentUser) {
-    currentUser
-      .getIdToken()
-      .then((token) => purgeEdgeStorefrontCache(token))
-      .catch(() => undefined);
-  }
 }
 
 function sanitizeId(rawId: string): string {
@@ -271,8 +265,6 @@ function mapSettingsDoc(data: DocumentData): StoreSettings {
         .slice(0, 12)
     : DEFAULT_STORE_SETTINGS.heroPerfumeIds;
 
-  const rawWhatsapp = String(data.whatsappNumber || '').trim();
-  const rawPhone = String(data.phoneDisplay || '').trim();
   const rawEmail = String(data.email || '').trim();
 
   return {
@@ -282,14 +274,8 @@ function mapSettingsDoc(data: DocumentData): StoreSettings {
     heroSubtitle: String(data.heroSubtitle || DEFAULT_STORE_SETTINGS.heroSubtitle),
     heroImageUrl: String(data.heroImageUrl || DEFAULT_STORE_SETTINGS.heroImageUrl),
     heroPerfumeIds: rawHeroIds,
-    whatsappNumber:
-      !rawWhatsapp || rawWhatsapp === '201000000000'
-        ? DEFAULT_STORE_SETTINGS.whatsappNumber
-        : rawWhatsapp,
-    phoneDisplay:
-      !rawPhone || rawPhone === '0100 000 0000'
-        ? DEFAULT_STORE_SETTINGS.phoneDisplay
-        : rawPhone,
+    whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
+    phoneDisplay: DEFAULT_STORE_SETTINGS.phoneDisplay,
     email:
       !rawEmail ||
       rawEmail === 'contact@elghazal-perfumes.com' ||
@@ -466,6 +452,65 @@ export async function fetchPerfumesPage({
   };
 }
 
+/**
+ * Fetches perfumes 10-by-10 for the Admin Dashboard without downloading the whole catalog at once.
+ */
+export async function fetchDashboardPerfumesPage({
+  afterId = null,
+  pageSize = DASHBOARD_PERFUMES_PAGE_SIZE,
+}: {
+  afterId?: string | null;
+  pageSize?: number;
+} = {}): Promise<PerfumesPageResult> {
+  let cursorSnap: QueryDocumentSnapshot<DocumentData> | null = null;
+  if (afterId) {
+    const cached = perfumeCursorCache.get(afterId);
+    if (cached) {
+      cursorSnap = cached;
+    } else {
+      const docSnap = await getDoc(doc(db, 'perfumes', sanitizeId(afterId)));
+      if (docSnap.exists()) {
+        cursorSnap = docSnap as QueryDocumentSnapshot<DocumentData>;
+      }
+    }
+  }
+
+  const orderedQuery = cursorSnap
+    ? query(
+        collection(db, 'perfumes'),
+        orderBy('sortOrder', 'asc'),
+        startAfter(cursorSnap),
+        limit(pageSize)
+      )
+    : query(collection(db, 'perfumes'), orderBy('sortOrder', 'asc'), limit(pageSize));
+
+  const snap = await getDocs(orderedQuery);
+  snap.docs.forEach((d) => perfumeCursorCache.set(d.id, d));
+  const perfumes = snap.docs.map((d) => mapPerfumeDoc(d.id, d.data()));
+  const lastDoc = snap.docs[snap.docs.length - 1] || null;
+
+  return {
+    perfumes,
+    lastId: lastDoc ? lastDoc.id : null,
+    hasMore: snap.docs.length === pageSize,
+  };
+}
+
+export async function fetchDashboardPerfumesCount(): Promise<number | null> {
+  try {
+    const countSnap = await getCountFromServer(collection(db, 'perfumes'));
+    return countSnap.data().count;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAllPerfumesForDashboardSearch(): Promise<Perfume[]> {
+  const snap = await getDocs(query(collection(db, 'perfumes'), orderBy('sortOrder', 'asc')));
+  snap.docs.forEach((d) => perfumeCursorCache.set(d.id, d));
+  return snap.docs.map((d) => mapPerfumeDoc(d.id, d.data()));
+}
+
 export async function fetchPerfumesByIds(ids: string[]): Promise<Perfume[]> {
   const uniqueIds = Array.from(
     new Set(ids.map((id) => sanitizeId(id)).filter(Boolean))
@@ -592,51 +637,9 @@ export interface PublicStorefrontBundle {
 }
 
 /**
- * Fetches storefront bundle from Cloudflare Edge Cache (/api/storefront) first
- * to drastically cut Firestore read operations, with automatic fallback to Firestore SDK.
+ * Fetches storefront bundle directly from Firestore with local browser caching.
  */
 export async function fetchPublicStorefrontData(): Promise<PublicStorefrontBundle> {
-  if (typeof window !== 'undefined') {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 3500);
-    try {
-      const res = await fetch('/api/storefront', { signal: controller.signal });
-      if (res.ok) {
-        const payload = (await res.json()) as Partial<PublicStorefrontBundle>;
-        if (
-          payload &&
-          Array.isArray(payload.perfumes) &&
-          Array.isArray(payload.discountedPerfumes) &&
-          Array.isArray(payload.regularPerfumes) &&
-          Array.isArray(payload.categories)
-        ) {
-          return {
-            perfumes: payload.perfumes,
-            discountedPerfumes: payload.discountedPerfumes,
-            hasMoreDiscounts: Boolean(payload.hasMoreDiscounts),
-            lastDiscountId: payload.lastDiscountId ?? null,
-            regularPerfumes: payload.regularPerfumes,
-            hasMoreRegularPerfumes: Boolean(payload.hasMoreRegularPerfumes),
-            lastRegularPerfumeId: payload.lastRegularPerfumeId ?? null,
-            heroPerfumes: Array.isArray(payload.heroPerfumes) ? payload.heroPerfumes : [],
-            categories: payload.categories,
-            offers: Array.isArray(payload.offers) ? payload.offers : [],
-            shippingRates: Array.isArray(payload.shippingRates) ? payload.shippingRates : [],
-            reviews: Array.isArray(payload.reviews) ? payload.reviews : [],
-            hasMoreReviews: Boolean(payload.hasMoreReviews),
-            lastReviewId: payload.lastReviewId ?? null,
-            faqs: Array.isArray(payload.faqs) ? payload.faqs : [],
-            settings: payload.settings ?? null,
-          };
-        }
-      }
-    } catch {
-      // Fallback to direct Firestore SDK cleanly
-    } finally {
-      window.clearTimeout(timeoutId);
-    }
-  }
-
   return fetchPublicStorefrontDataDirect();
 }
 
@@ -855,28 +858,6 @@ export async function removeCategory(categoryId: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
-}
-
-export function subscribePerfumes(
-  onData: (perfumes: Perfume[]) => void,
-  onError?: (err: Error) => void
-): Unsubscribe {
-  const path = 'perfumes';
-  const q = query(collection(db, path), orderBy('sortOrder', 'asc'));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      onData(snapshot.docs.map((d) => mapPerfumeDoc(d.id, d.data())));
-    },
-    (error) => {
-      if (onError) onError(error);
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch {
-        // Error already logged cleanly
-      }
-    }
-  );
 }
 
 export function subscribeOffers(
@@ -1184,7 +1165,7 @@ export async function saveReview(
     if (isNew) {
       await setDoc(docRef, {
         ...payload,
-        userId: sanitizeId(actorUid || review.userId),
+        userId: sanitizeId(actorUid || review.userId || 'guest') || 'guest',
         createdAt: serverTimestamp(),
       });
     } else {
@@ -1192,7 +1173,7 @@ export async function saveReview(
       if (!existingSnap.exists()) {
         await setDoc(docRef, {
           ...payload,
-          userId: sanitizeId(actorUid || review.userId),
+          userId: sanitizeId(actorUid || review.userId || 'guest') || 'guest',
           createdAt: serverTimestamp(),
         });
       } else {
@@ -1532,10 +1513,10 @@ export async function cleanupLegacyDemoDataOnce(): Promise<boolean> {
       ) {
         patch.heroImageUrl = '/elghazal-logo.webp';
       }
-      if (!data.whatsappNumber || data.whatsappNumber === '201000000000') {
+      if (!data.whatsappNumber || data.whatsappNumber !== DEFAULT_STORE_SETTINGS.whatsappNumber) {
         patch.whatsappNumber = DEFAULT_STORE_SETTINGS.whatsappNumber;
       }
-      if (!data.phoneDisplay || data.phoneDisplay === '0100 000 0000') {
+      if (!data.phoneDisplay || data.phoneDisplay !== DEFAULT_STORE_SETTINGS.phoneDisplay) {
         patch.phoneDisplay = DEFAULT_STORE_SETTINGS.phoneDisplay;
       }
       if (

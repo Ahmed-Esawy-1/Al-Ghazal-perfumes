@@ -1,18 +1,18 @@
 # El Ghazal Perfumes — Storefront & Admin Dashboard
 
-An Arabic-first (RTL) e-commerce storefront for authentic perfumes in Egypt with direct WhatsApp ordering, an Owner/Admin management dashboard, edge SEO powered by Cloudflare Pages Functions, and Firebase (Firestore + Authentication).
+An Arabic-first (RTL) e-commerce storefront for authentic perfumes in Egypt with an Owner/Admin management dashboard and Firebase (Firestore + Authentication), configured for **Vercel** deployment using `npm`.
 
 ---
 
 ## Key Features
 
-- **Fast RTL Storefront:** Separate sections for discounted perfumes (before/after pricing) and the full catalog, category filtering, instant search, shopping cart drawer with governorate-based shipping calculation, and one-click WhatsApp checkout & consultation.
-- **Customer Reviews & FAQ:** Horizontal customer reviews carousel with verified review submission and an expandable FAQ section.
-- **Admin Dashboard (`/dashboard`):** Manage perfumes, sizes/variants, pricing, categories, promotional offers, shipping rates by governorate, customer reviews, FAQs, brand/contact settings, SEO metadata, and admin role management.
+- **Fast RTL Storefront:** Separate sections for discounted perfumes (before/after pricing) and the full catalog, category filtering, instant search, shopping cart drawer with governorate-based shipping calculation, and full-bottle studio image frames.
+- **Customer Reviews & FAQ:** Horizontal customer reviews carousel with guest review submission (no login required), automatic two-letter initials avatars, and an expandable FAQ section.
+- **Admin Dashboard (`/dashboard`):** Manage perfumes (loaded 10 by 10), sizes/variants, pricing, categories, promotional offers, shipping rates by governorate, customer reviews, FAQs, brand/contact settings, and admin role management.
 - **Security & Role-Based Access Control:**
   - Bootstrapped Store Owner: `aesawy995@gmail.com` (requires a verified email, such as signing in with Google).
-  - Protected by hardened `firestore.rules` and server-side Firebase ID token verification on edge endpoints.
-- **Edge SEO & Indexing:** Dynamic `/robots.txt`, `/sitemap.xml`, OpenGraph/Twitter tags, and Schema.org JSON-LD (`Store` + `FAQPage`) injected via Cloudflare Pages Functions, with automatic `noindex, nofollow` on `/dashboard`, `/auth`, and `/login`.
+  - Protected by hardened `firestore.rules`.
+- **Vercel Deployment Ready:** Configured with `vercel.json` (`npm install` + `npm run build`), SPA routing, security headers, asset caching, and `noindex, nofollow` on `/dashboard`, `/auth`, and `/login`, plus static `/robots.txt` and `/sitemap.xml`.
 
 ---
 
@@ -22,22 +22,24 @@ An Arabic-first (RTL) e-commerce storefront for authentic perfumes in Egypt with
 ├── src/
 │   ├── components/
 │   │   ├── dashboard/     # Modular admin dashboard tabs
-│   │   ├── shared/        # Brand mark, navbar, auth page, error boundary, SEO sync
-│   │   └── storefront/    # Storefront sections, product cards, cart drawer, consultation form
-│   ├── data/              # Default storefront catalog & settings
+│   │   ├── shared/        # Brand mark, navbar, auth page, loading spinner
+│   │   └── storefront/    # Storefront sections, product cards, cart drawer
+│   ├── data/              # Default storefront settings & sample reviews
 │   ├── lib/
 │   │   ├── firebase/      # Firebase initialization, Firestore API, and local cache
-│   │   ├── media/         # Client-side WebP compression and Cloudinary upload helpers
-│   │   ├── store/         # Cart persistence, WhatsApp message builders, perfume helpers
-│   │   └── utils/         # Lazy-loading utilities
-│   └── shared/            # Shared Cloudflare edge/server logic (JWT verification, REST, Cloudinary)
-├── functions/             # Cloudflare Pages Functions (_middleware, robots.txt, sitemap.xml, api/*)
-├── public/                # Static assets and _redirects for SPA routing
-├── server.ts              # Local development server (Express + Vite)
-├── firestore.rules        # Firestore security rules
+│   │   ├── media/         # Client-side WebP compression and inline image helper
+│   │   ├── store/         # Cart persistence, price/URL helpers, perfume helpers
+│   │   └── utils/         # Initials, lazy-loading, rich text, and scroll state hooks
+├── backend/
+│   ├── server.ts          # Local development/preview server (Express + Vite)
+│   └── firebase/
+│       ├── firestore.rules         # Firestore security rules
+│       ├── firebase-blueprint.json # Database schema blueprint
+│       └── security_spec.md        # Security specification
+├── public/                # Static assets, robots.txt, and sitemap.xml
+├── vercel.json            # Vercel build, SPA rewrites, and headers configuration
 ├── firebase.json          # Firebase CLI configuration
-├── .firebaserc            # Default Firebase project alias
-└── wrangler.toml          # Cloudflare Pages build output configuration
+└── .firebaserc            # Default Firebase project alias
 ```
 
 ---
@@ -59,67 +61,33 @@ npm run build
 
 ---
 
-## 2. Pushing to GitHub
+## 2. Deploying to Vercel
 
-`.gitignore` is already configured to exclude `node_modules/`, `dist/`, secret env files (`.env`, `.dev.vars`), `.wrangler/`, `.firebase/`, `.aistudio/`, and service-account keys.
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: El Ghazal storefront"
-git branch -M main
-git remote add origin https://github.com/<USERNAME>/<REPO_NAME>.git
-git push -u origin main
-```
+1. Push your repository to GitHub.
+2. Open [Vercel](https://vercel.com/new) and import your GitHub repository.
+3. Verify the build settings (pre-configured in `vercel.json`):
+   - **Framework Preset:** `Vite`
+   - **Install Command:** `npm install`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+4. Deploy.
 
 ---
 
-## 3. Deploying to Cloudflare Pages
+## 3. Firebase Project & Security Rules
 
-1. Go to **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
-2. Select your GitHub repository and configure the build settings:
-   - **Framework preset:** `Vite` (or `None`)
-   - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-   - The `functions/` directory is automatically deployed as **Cloudflare Pages Functions** to serve `/api/*`, `/sitemap.xml`, `/robots.txt`, and `_middleware.ts`.
-3. Add the following environment variables under **Settings → Environment variables** (for both Production and Preview) to enable Cloudinary image uploads:
-   - `CLOUDINARY_CLOUD_NAME`
-   - `CLOUDINARY_API_KEY`
-   - `CLOUDINARY_API_SECRET`
-4. Save and trigger a **Retry deployment**.
+The repository is linked to:
 
-> **Security Note:** Never prefix `CLOUDINARY_*` keys with `VITE_`. They must remain server-side secrets only.
+- **Project ID:** `al-ghazal-perfumes`
+- **Firestore Database ID:** `(default)`
 
----
+### After Deploying to Vercel
 
-## 4. Firebase Project & Security Rules
-
-The repository is currently linked via `firebase-applet-config.json`, `.firebaserc`, and `firebase.json`:
-- **Project ID:** `gen-lang-client-0710091961`
-- **Firestore Database ID:** `ai-studio-b26cf013-297d-44b9-999b-dd3972fa0f1a`
-
-### After Deploying to Cloudflare (or Moving to Your Own Firebase Project)
-
-1. **Authorize Your Cloudflare Domain (Required for Google Sign-In):**
+1. **Authorize Your Vercel Domain (Required for Google Sign-In):**
    - Open [Firebase Console](https://console.firebase.google.com/) → **Authentication → Settings → Authorized domains**.
-   - Add your Cloudflare Pages domain (e.g., `your-project.pages.dev`) and any custom domain connected to the store.
-
-2. **Create an Independent Firebase Project (Optional — to host under your own Google account):**
-   - Create a new project in Firebase Console using `aesawy995@gmail.com`.
-   - Enable **Cloud Firestore** and register a **Web App** to copy its `firebaseConfig`.
-   - Enable **Authentication → Sign-in method → Google** (and optionally Email/Password).
-   - Update `firebase-applet-config.json` with your new Web App config (set `firestoreDatabaseId` to `(default)` if using the default Firestore database).
-   - Update `FIREBASE_PROJECT_ID` and `FIREBASE_DATABASE_ID` in `src/shared/cloudflareCore.ts`.
-   - Update `.firebaserc` and `firebase.json` with your new project and database IDs.
-
-3. **Deploy Firestore Security Rules:**
+   - Add your Vercel domain (e.g., `your-project.vercel.app`) and any custom domain connected to the store.
+2. **Lint & Deploy Firestore Rules:**
    ```bash
-   npm install -g firebase-tools
-   firebase login
+   npm run lint:rules
    firebase deploy --only firestore:rules
-   ```
-
-4. **Lint Security Rules Before Deploying:**
-   ```bash
-   npx eslint firestore.rules
    ```

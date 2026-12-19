@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
-import { buildCartCheckoutMessage, buildWhatsAppUrl, formatEgpPrice } from '../../lib/store/whatsapp';
+import { formatEgpPrice } from '../../lib/store/whatsapp';
 import { CartItem, ShippingRate, StoreSettings } from '../../types/store';
 import { ResilientImage } from '../shared/ResilientImage';
 import { GovernorateCombobox } from './GovernorateCombobox';
@@ -39,6 +39,7 @@ export const CartDrawer = memo(function CartDrawer({
   const [selectedRateId, setSelectedRateId] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
 
   const activeShippingRates = useMemo(
     () =>
@@ -64,18 +65,6 @@ export const CartDrawer = memo(function CartDrawer({
   );
 
   const grandTotal = subtotal + (selectedRate ? selectedRate.price : 0);
-
-  const checkoutUrl = useMemo(() => {
-    if (items.length === 0) return '#';
-    const message = buildCartCheckoutMessage({
-      brandName: settings.brandName,
-      items,
-      shippingRate: selectedRate,
-      customerName,
-      customerAddress,
-    });
-    return buildWhatsAppUrl(settings.whatsappNumber, message);
-  }, [customerAddress, customerName, items, selectedRate, settings.brandName, settings.whatsappNumber]);
 
   if (!isOpen) return null;
 
@@ -158,7 +147,7 @@ export const CartDrawer = memo(function CartDrawer({
                     key={item.key}
                     className="flex gap-3.5 pb-4 border-b border-border last:border-b-0"
                   >
-                    <div className="w-18 h-18 rounded-lg border border-border bg-surface-alt overflow-hidden shrink-0">
+                    <div className="w-18 h-18 rounded-lg border border-border bg-white p-1 overflow-hidden shrink-0 flex items-center justify-center">
                       <ResilientImage
                         src={item.imageUrl}
                         alt={item.name}
@@ -166,7 +155,7 @@ export const CartDrawer = memo(function CartDrawer({
                         deferUntilVisible={false}
                         loading="eager"
                         targetWidth={200}
-                        className="w-full h-full object-cover object-center"
+                        className="w-full h-full object-contain object-center"
                       />
                     </div>
 
@@ -290,15 +279,22 @@ export const CartDrawer = memo(function CartDrawer({
                 </div>
               </div>
 
-              <a
-                href={checkoutUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              {actionNotice && (
+                <p role="status" className="text-xs text-ink-muted text-center">
+                  {actionNotice}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setActionNotice('تم إيقاف التحويل الخارجي إلى واتساب حالياً (وضع عرض فقط).')
+                }
                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-whatsapp text-white text-sm font-medium hover:bg-whatsapp-hover transition-colors min-h-[44px]"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>إتمام الطلب بالكامل عبر واتساب</span>
-              </a>
+              </button>
             </div>
           </>
         )}

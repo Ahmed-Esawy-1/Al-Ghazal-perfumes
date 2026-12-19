@@ -2,7 +2,7 @@ import { User } from 'firebase/auth';
 import { Pencil, Tag, Trash2, Upload } from 'lucide-react';
 import React, { useState } from 'react';
 import { removeOffer, saveOffer } from '../../lib/firebase/firestoreStore';
-import { uploadCompressedWithFallback } from '../../lib/media/cloudflareMedia';
+import { saveCompressedImage } from '../../lib/media/imageStorage';
 import { compressImageToWebp } from '../../lib/media/imageCompressor';
 import { isSafeHttpOrAssetUrl } from '../../lib/store/whatsapp';
 import { Offer } from '../../types/store';
@@ -46,20 +46,9 @@ export function OffersTab({
     setSaving(true);
     try {
       const { dataUrl, fileName } = await compressImageToWebp(file, 1000);
-      const idToken = user ? await user.getIdToken() : null;
-      const { imageUrl, storageProvider } = await uploadCompressedWithFallback(
-        dataUrl,
-        'offers',
-        idToken,
-        fileName
-      );
+      const { imageUrl } = await saveCompressedImage(dataUrl, 'offers', fileName);
       setEditingOffer({ ...editingOffer, imageUrl });
-      showNotice(
-        'success',
-        storageProvider === 'cloudinary'
-          ? 'تم ضغط صورة العرض وتحويلها إلى WebP ورفعها إلى Cloudinary بنجاح.'
-          : 'تم ضغط صورة العرض وتحويلها إلى WebP بنجاح.'
-      );
+      showNotice('success', 'تم ضغط صورة العرض وتحويلها إلى WebP بنجاح.');
     } catch (err) {
       showNotice('error', err instanceof Error ? err.message : 'تعذر رفع الصورة.');
     } finally {
